@@ -1,9 +1,9 @@
 import type Phaser from 'phaser';
 import { Controls } from './controls';
-import { HARVEST_GOAL } from './farm';
+import { itemCount } from './farm';
+import { createFarmMenus } from './farm-menus';
 import type { FarmScene, FarmView } from './farm-scene';
 import { MAP_HEIGHT, MAP_WIDTH, TILE_SIZE } from './map';
-import turnipUrl from './assets/turnip.png';
 
 type LockableOrientation = ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> };
 
@@ -15,54 +15,55 @@ const stage = document.querySelector<HTMLDivElement>('#game-stage')!;
 const gameParent = document.querySelector<HTMLDivElement>('#game')!;
 const gameInterface = document.querySelector<HTMLDivElement>('#game-interface')!;
 const touch = document.querySelector<HTMLDivElement>('#touch-controls')!;
-const action = document.querySelector<HTMLButtonElement>('#touch-action')!;
 const launch = document.querySelector<HTMLDivElement>('#launch')!;
 const start = document.querySelector<HTMLButtonElement>('#start')!;
-const result = document.querySelector<HTMLDivElement>('#result')!;
-const replay = document.querySelector<HTMLButtonElement>('#replay')!;
+const dialog = document.querySelector<HTMLDivElement>('#farm-dialog')!;
+const inventoryToggle = document.querySelector<HTMLButtonElement>('#inventory-toggle')!;
 const fullscreen = document.querySelector<HTMLButtonElement>('#fullscreen')!;
 const day = document.querySelector<HTMLElement>('#day')!;
 const seeds = document.querySelector<HTMLElement>('#seeds')!;
-const harvest = document.querySelector<HTMLElement>('#harvest')!;
+const coins = document.querySelector<HTMLElement>('#coins')!;
 const prompt = document.querySelector<HTMLElement>('#prompt')!;
 const feedback = document.querySelector<HTMLElement>('#feedback')!;
-document.querySelector<HTMLImageElement>('#result-crop')!.src = turnipUrl;
 
 const mobile = window.matchMedia('(pointer: coarse) and (hover: none)');
 const portrait = window.matchMedia('(orientation: portrait)');
 const orientation = screen.orientation as LockableOrientation | undefined;
-const controls = new Controls(touch, action);
 let game: Phaser.Game | undefined;
 let scene: FarmScene | undefined;
+const menus = createFarmMenus(dialog, {
+  toggleInventory: () => scene?.toggleInventory(),
+  close: () => scene?.closeMenu(),
+  ship: (item, quantity) => scene?.ship(item, quantity),
+  wakeUp: () => scene?.wakeUp(),
+});
+const controls = new Controls(touch, menus.command, menus.navigate);
 let startRequested = false;
 let sceneReady = false;
 let loadFailed = false;
-let completed = false;
 let lockedOrientation = false;
 let stageWidth = 0;
 let stageHeight = 0;
 
 function refreshDialogs(): void {
-  result.hidden = !completed;
-  const playing = stage.hasAttribute('data-playing') && !completed;
-  gameParent.inert = !playing;
-  gameInterface.inert = !playing;
+  const playing = stage.hasAttribute('data-playing');
+  gameParent.inert = !playing || !dialog.hidden;
+  gameInterface.inert = gameParent.inert;
   controls.setEnabled(playing);
 }
 
-function updateView({ farm, prompt: hint, action: availableAction, announcement }: FarmView): void {
+function updateView({ farm, menu, prompt: hint, announcement }: FarmView): void {
   day.textContent = String(farm.day);
-  seeds.textContent = String(farm.seeds);
-  harvest.textContent = String(farm.harvested);
+  seeds.textContent = String(itemCount(farm, 'turnip-seed'));
+  coins.textContent = String(farm.coins);
   prompt.textContent = hint;
-  action.textContent = availableAction ?? 'Acción';
   if (announcement) feedback.textContent = announcement;
 
-  const reachedGoal = farm.harvested >= HARVEST_GOAL;
-  if (reachedGoal === completed) return;
-  completed = reachedGoal;
+  const wasOpen = !dialog.hidden;
+  menus.update(farm, menu);
+  inventoryToggle.setAttribute('aria-expanded', String(menu === 'inventory'));
   refreshDialogs();
-  if (completed) replay.focus({ preventScroll: true });
+  if (wasOpen && menu === 'world') gameParent.focus({ preventScroll: true });
 }
 
 function resizeGame(): void {
@@ -167,7 +168,7 @@ document.addEventListener('fullscreenchange', () => {
   updateFullscreen();
   resizeGame();
   requestAnimationFrame(() => {
-    if (stage.hasAttribute('data-playing') && !completed) {
+    if (!gameParent.inert) {
       gameParent.focus({ preventScroll: true });
     }
   });
@@ -186,13 +187,6 @@ mobile.addEventListener('change', () => {
 });
 
 document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', restart);
-replay.addEventListener('click', restart);
-result.addEventListener('keydown', (event) => {
-  if (event.key === 'Tab') {
-    event.preventDefault();
-    replay.focus();
-  }
-});
 
 refreshDialogs();
 updateFullscreen();

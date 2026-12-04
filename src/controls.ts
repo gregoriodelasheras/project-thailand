@@ -1,10 +1,15 @@
 export type Direction = 'up' | 'left' | 'down' | 'right';
+export type Command = 'a' | 'b' | 'x' | 'y' | 'start';
 
 const movement = new Map<string, Direction>([
   ['ArrowUp', 'up'], ['KeyW', 'up'],
   ['ArrowLeft', 'left'], ['KeyA', 'left'],
   ['ArrowDown', 'down'], ['KeyS', 'down'],
   ['ArrowRight', 'right'], ['KeyD', 'right'],
+]);
+
+const commands = new Map<string, Command>([
+  ['Space', 'a'], ['Escape', 'b'], ['KeyX', 'x'], ['KeyY', 'y'], ['KeyI', 'start'],
 ]);
 
 export const steps: Record<Direction, readonly [number, number]> = {
@@ -21,7 +26,11 @@ export class Controls {
   private pendingAction = false;
   private directionButtons = new Map<HTMLButtonElement, Direction>();
 
-  constructor(touch: HTMLElement, action: HTMLButtonElement) {
+  constructor(
+    touch: HTMLElement,
+    private onCommand: (command: Command) => boolean,
+    private onMenuDirection: (direction: Direction) => boolean,
+  ) {
     for (const button of touch.querySelectorAll<HTMLButtonElement>('[data-direction]')) {
       const direction = button.dataset.direction as Direction;
       this.directionButtons.set(button, direction);
@@ -40,20 +49,25 @@ export class Controls {
       }
 
       button.addEventListener('click', (event) => {
-        if (this.enabled && event.detail === 0) this.pendingDirection = direction;
+        if (this.enabled && event.detail === 0 && !this.onMenuDirection(direction)) {
+          this.pendingDirection = direction;
+        }
       });
       button.addEventListener('contextmenu', (event) => event.preventDefault());
     }
 
-    action.addEventListener('pointerdown', (event) => {
-      if (!this.enabled || event.button !== 0) return;
-      event.preventDefault();
-      this.pendingAction = true;
-    });
-    action.addEventListener('click', (event) => {
-      if (this.enabled && event.detail === 0) this.pendingAction = true;
-    });
-    action.addEventListener('contextmenu', (event) => event.preventDefault());
+    for (const button of touch.querySelectorAll<HTMLButtonElement>('[data-command]')) {
+      const command = button.dataset.command as Command;
+      button.addEventListener('pointerdown', (event) => {
+        if (!this.enabled || event.button !== 0) return;
+        event.preventDefault();
+        this.command(command);
+      });
+      button.addEventListener('click', (event) => {
+        if (this.enabled && event.detail === 0) this.command(command);
+      });
+      button.addEventListener('contextmenu', (event) => event.preventDefault());
+    }
 
     window.addEventListener('keydown', (event) => {
       if (!this.enabled) return;
@@ -65,10 +79,14 @@ export class Controls {
       if (direction) {
         event.preventDefault();
         if (!event.repeat) this.press(event.code, direction);
+        return;
       }
-      if (event.code === 'Space' && !(target instanceof HTMLElement && target.matches('button, a'))) {
+
+      const command = commands.get(event.code);
+      const nativeAction = target instanceof HTMLElement && target.matches('button:not([data-slot]), a');
+      if (command && !(command === 'a' && nativeAction)) {
         event.preventDefault();
-        if (!event.repeat) this.pendingAction = true;
+        if (!event.repeat) this.command(command);
       }
     });
 
@@ -104,9 +122,14 @@ export class Controls {
   }
 
   private press(id: string | number, direction: Direction): void {
+    if (this.onMenuDirection(direction)) return;
     this.held.set(id, direction);
     this.pendingDirection = direction;
     this.updateButtons();
+  }
+
+  private command(command: Command): void {
+    if (!this.onCommand(command) && command === 'a') this.pendingAction = true;
   }
 
   private release(id: string | number): void {

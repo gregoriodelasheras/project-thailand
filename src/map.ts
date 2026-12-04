@@ -16,6 +16,7 @@ export enum Tile {
 
 export const spawn: Cell = [5, 7];
 export const door: Cell = [5, 5];
+export const chest: Cell = [8, 5];
 export const plotCells: Cell[] = [[9, 7], [11, 7], [13, 7], [9, 10], [11, 10], [13, 10]];
 export const waterStarts = [16, 16, 17, 17, 17, 18, 18, 17, 17, 16, 16, 17, 17, 16, 16];
 
@@ -36,7 +37,6 @@ export const trees: { cell: Cell; kind: 'oak' | 'pine' }[] = [
 export const decorations: { cell: Cell; tile: Tile; solid?: boolean }[] = [
   { cell: [1, 5], tile: Tile.Shrub, solid: true },
   { cell: [2, 5], tile: Tile.Shrub, solid: true },
-  { cell: [8, 5], tile: Tile.Flowers },
   { cell: [9, 3], tile: Tile.Flowers },
   { cell: [14, 4], tile: Tile.Stone, solid: true },
   { cell: [17, 6], tile: Tile.Reeds },
@@ -74,7 +74,7 @@ export function isBlocked(cell: Cell): boolean {
   const [column, row] = cell;
   if (row < 0 || row >= MAP_HEIGHT || column < 0 || column >= waterStarts[row]) return true;
   if (column >= house[0] && column < house[0] + 5 && row >= house[1] && row < house[1] + 4) return true;
-  return plotCells.some((plot) => sameCell(cell, plot)) ||
+  return sameCell(cell, chest) || plotCells.some((plot) => sameCell(cell, plot)) ||
     trees.some((tree) => sameCell(cell, tree.cell)) ||
     fences.some((fence) => sameCell(cell, fence.cell)) ||
     decorations.some((prop) => prop.solid && sameCell(cell, prop.cell));
