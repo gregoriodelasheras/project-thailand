@@ -1,0 +1,23 @@
+{
+  "name": "project-thailand",
+  "version": "0.1.0",
+  "private": true,
+  "type": "module",
+  "engines": {
+    "node": "24.x"
+  },
+  "scripts": {
+    "dev": "vite",
+    "typecheck": "tsc --noEmit",
+    "build": "npm run typecheck && vite build",
+    "preview": "vite preview"
+  },
+  "dependencies": {
+    "phaser": "4.2.1"
+  },
+  "devDependencies": {
+    "terser": "5.51.4",
+    "typescript": "7.0.2",
+    "vite": "8.4.1"
+  }
+}
