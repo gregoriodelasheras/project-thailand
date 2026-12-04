@@ -1,0 +1,76 @@
+<!doctype html>
+<html lang="es">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="theme-color" content="#182822" />
+    <meta name="description" content="Una demo de granja en pixel art. Siembra, riega y recoge tus primeros nabos." />
+    <link rel="icon" type="image/png" href="/project-thailand/assets/turnip-CjE3Gv1e.png" />
+    <title>Huerto al alba</title>
+    <script type="module" crossorigin src="/project-thailand/assets/index-B3cxppXB.js"></script>
+    <link rel="stylesheet" crossorigin href="/project-thailand/assets/index-B26qs-ZD.css">
+  </head>
+  <body>
+    <main class="cartridge">
+      <header class="masthead">
+        <h1>Huerto al alba</h1>
+      </header>
+
+      <div class="game-layout">
+        <section class="play-area" aria-label="Granja">
+          <div class="game-frame">
+            <div id="game" class="game" tabindex="0" aria-label="Mapa de la granja"></div>
+            <div id="result" class="result" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+              <img id="result-crop" class="result-crop" width="48" height="48" alt="" />
+              <h2 id="result-title">¡Primera cosecha!</h2>
+              <p>Has recogido tres nabos.</p>
+              <button id="replay" class="primary-button" type="button">Volver a jugar</button>
+            </div>
+          </div>
+          <div id="touch-controls" class="touch-controls" aria-label="Controles táctiles">
+            <div class="d-pad" role="group" aria-label="Moverse">
+              <button type="button" data-direction="up" aria-label="Arriba"><span aria-hidden="true"></span></button>
+              <button type="button" data-direction="left" aria-label="Izquierda"><span aria-hidden="true"></span></button>
+              <button type="button" data-direction="down" aria-label="Abajo"><span aria-hidden="true"></span></button>
+              <button type="button" data-direction="right" aria-label="Derecha"><span aria-hidden="true"></span></button>
+            </div>
+            <button id="touch-action" class="touch-action" type="button">Acción</button>
+          </div>
+        </section>
+
+        <aside class="farm-panel" aria-label="Estado y controles">
+          <dl class="stats" aria-label="Estado de la partida">
+            <div>
+              <dt>Día</dt>
+              <dd id="day">1</dd>
+            </div>
+            <div>
+              <dt>Semillas</dt>
+              <dd id="seeds">6</dd>
+            </div>
+            <div>
+              <dt>Cosecha</dt>
+              <dd><span id="harvest">0</span><span class="stat-total"> / 3</span></dd>
+            </div>
+          </dl>
+
+          <div class="field-notes">
+            <h2>Tu objetivo</h2>
+            <p>Cosecha tres nabos. Riega cada cultivo y duerme en la casa para que crezca.</p>
+            <div class="prompt">
+              <span class="prompt-marker" aria-hidden="true"></span>
+              <p id="prompt">Acércate a una parcela.</p>
+            </div>
+            <p id="feedback" class="sr-only" role="status"></p>
+          </div>
+
+          <div class="panel-footer">
+            <p class="key-guide"><span><kbd>WASD</kbd> o <kbd>↑↓←→</kbd> Moverse</span><span><kbd>Espacio</kbd> Actuar</span></p>
+            <p class="touch-guide">Usa la cruceta para moverte y el botón Acción para interactuar.</p>
+            <button id="reset" class="reset-button" type="button">Reiniciar demo</button>
+          </div>
+        </aside>
+      </div>
+    </main>
+  </body>
+</html>
