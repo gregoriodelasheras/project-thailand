@@ -44,7 +44,18 @@ jobs:
             git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --allow-empty -m "$release_message"
             git push origin HEAD:gh-pages
           fi
-      - name: Request a GitHub Pages build
+      - name: Ensure GitHub Pages builds the release
         env:
           GH_TOKEN: ${{ github.token }}
-        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '{status, url}'
+        run: |
+          release_commit=$(git -C .pages-release rev-parse HEAD)
+          builds_endpoint="repos/$GITHUB_REPOSITORY/pages/builds"
+          for attempt in 1 2 3 4 5; do
+            if building_commit=$(gh api "$builds_endpoint/latest" --jq 'select(.status == ("queued", "building", "built")) | .commit') &&
+              [[ "$building_commit" == "$release_commit" ]]; then
+              echo "GitHub Pages picked up $release_commit."
+              exit 0
+            fi
+            sleep 3
+          done
+          gh api --method POST "$builds_endpoint" --jq '{status, url}'
