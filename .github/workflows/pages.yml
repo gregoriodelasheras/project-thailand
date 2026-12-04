@@ -5,39 +5,46 @@ on:
     branches: [main]
   workflow_dispatch:
 
-permissions:
-  contents: read
-
 concurrency:
-  group: github-pages
+  group: farm-demo-publish
   cancel-in-progress: false
 
 jobs:
-  build:
+  publish:
     if: github.ref == 'refs/heads/main'
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      pages: write
     steps:
       - uses: actions/checkout@v6
+        with:
+          persist-credentials: false
       - uses: actions/setup-node@v6
         with:
           node-version: '24'
           cache: npm
       - run: npm ci
       - run: npm run build
-      - uses: actions/upload-pages-artifact@v4
+      - name: Check out the Pages publishing branch
+        uses: actions/checkout@v6
         with:
-          path: dist
-
-  deploy:
-    needs: build
-    runs-on: ubuntu-latest
-    permissions:
-      pages: write
-      id-token: write
-    environment:
-      name: github-pages
-      url: ${{ steps.deployment.outputs.page_url }}
-    steps:
-      - uses: actions/configure-pages@v5
-      - id: deployment
-        uses: actions/deploy-pages@v4
+          ref: gh-pages
+          path: .pages-release
+      - name: Update the compiled site
+        run: |
+          cd .pages-release
+          git rm -rq --ignore-unmatch .
+          cp -R ../dist/. .
+          cp ../LICENSE .
+          touch .nojekyll
+          git add -A
+          release_message="Publish Huerto al alba from ${GITHUB_SHA:0:7}"
+          if [[ "$(git log -1 --format=%s)" != "$release_message" ]] || ! git diff --cached --quiet; then
+            git -c user.name="github-actions[bot]" -c user.email="41898282+github-actions[bot]@users.noreply.github.com" commit --allow-empty -m "$release_message"
+            git push origin HEAD:gh-pages
+          fi
+      - name: Request a GitHub Pages build
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh api --method POST "repos/$GITHUB_REPOSITORY/pages/builds" --jq '{status, url}'

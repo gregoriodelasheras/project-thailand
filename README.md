@@ -34,4 +34,4 @@ npm run build
 npm run preview
 ```
 
-La compilación comprueba TypeScript y minifica con Terser. GitHub Actions publica `dist` en Pages cuando se actualiza `main`.
+La compilación comprueba TypeScript y minifica con Terser. Cuando se actualiza `main`, GitHub Actions copia `dist` a la rama de publicación `gh-pages` y solicita la compilación de GitHub Pages.
