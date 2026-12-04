@@ -7,8 +7,8 @@
     <meta name="description" content="Suruyin Moon, una demo de granja en pixel art. Siembra, riega y recoge tus primeros nabos." />
     <link rel="icon" type="image/png" href="/project-thailand/assets/turnip-CjE3Gv1e.png" />
     <title>Suruyin Moon</title>
-    <script type="module" crossorigin src="/project-thailand/assets/index-Bl2-cm_i.js"></script>
-    <link rel="stylesheet" crossorigin href="/project-thailand/assets/index-DCFy6mWp.css">
+    <script type="module" crossorigin src="/project-thailand/assets/index-Bqrpfus1.js"></script>
+    <link rel="stylesheet" crossorigin href="/project-thailand/assets/index-CuneWU7y.css">
   </head>
   <body>
     <main id="game-shell" class="game-shell">
@@ -34,8 +34,8 @@
                 <dd id="seeds">6</dd>
               </div>
               <div>
-                <dt>Cosecha</dt>
-                <dd><span id="harvest">0</span><span class="stat-total">/3</span></dd>
+                <dt>Monedas</dt>
+                <dd id="coins">0</dd>
               </div>
             </dl>
             <div class="view-actions" role="group" aria-label="Opciones del juego">
@@ -49,26 +49,55 @@
             <p id="prompt" class="prompt">Acércate a una parcela.</p>
           </header>
 
-          <p id="game-goal" class="sr-only">Cosecha tres nabos. Riega cada cultivo y duerme en la casa para que crezca.</p>
-          <p class="key-guide"><span><kbd>WASD</kbd> o <kbd>↑↓←→</kbd> Moverse</span><span><kbd>Espacio</kbd> Actuar</span></p>
-          <div id="touch-controls" class="touch-controls" role="group" aria-label="Controles táctiles">
-            <div class="d-pad" role="group" aria-label="Moverse">
-              <button type="button" data-direction="up" aria-label="Arriba"><span aria-hidden="true"></span></button>
-              <button type="button" data-direction="left" aria-label="Izquierda"><span aria-hidden="true"></span></button>
-              <button type="button" data-direction="down" aria-label="Abajo"><span aria-hidden="true"></span></button>
-              <button type="button" data-direction="right" aria-label="Derecha"><span aria-hidden="true"></span></button>
-            </div>
-            <button id="touch-action" class="touch-action" type="button">Acción</button>
-          </div>
+          <p id="game-goal" class="sr-only">Cultiva nabos, guárdalos en la mochila y véndelos en el baúl junto a la casa.</p>
+          <p class="key-guide"><span><kbd>WASD</kbd> o <kbd>↑↓←→</kbd> Moverse</span><span><kbd>Espacio</kbd> Actuar</span><span><kbd>I</kbd> Mochila</span></p>
         </div>
         <p id="feedback" class="sr-only" role="status"></p>
 
-        <div id="result" class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+        <div id="farm-dialog" class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1" hidden>
           <div class="dialog-panel">
-            <img id="result-crop" class="result-crop" width="48" height="48" alt="" />
-            <h2 id="result-title">¡Primera cosecha!</h2>
-            <p>Has recogido tres nabos.</p>
-            <button id="replay" class="primary-button" type="button">Volver a jugar</button>
+            <div class="menu-heading">
+              <h2 id="menu-title"></h2>
+              <span id="bag-capacity" class="menu-chip" hidden></span>
+            </div>
+            <div id="slot-grid" class="slot-grid" role="group" aria-label="Espacios de la mochila"></div>
+            <div id="sale-details" hidden>
+              <p id="sale-selection" class="menu-description"></p>
+              <p id="sale-pending" class="menu-total" aria-live="polite"></p>
+            </div>
+            <div id="night-details" hidden>
+              <p id="night-empty" class="menu-description" hidden>Sin ventas</p>
+              <table id="night-sales" class="receipt">
+                <thead>
+                  <tr><th scope="col">Producto</th><th scope="col">Unidades</th><th scope="col">Subtotal</th></tr>
+                </thead>
+                <tbody></tbody>
+              </table>
+              <p class="menu-total night-total"><span>Total por cobrar</span><strong id="night-total"></strong></p>
+              <p class="menu-description">Se abonará al amanecer.</p>
+            </div>
+            <div class="menu-actions" role="group" aria-label="Acciones del menú">
+              <button id="menu-close" class="menu-button" type="button"><kbd>B</kbd> Cerrar</button>
+              <button id="sell-unit" class="menu-button" type="button" hidden><kbd>X</kbd> Una unidad</button>
+              <button id="sell-stack" class="menu-button" type="button" hidden><kbd>Y</kbd> Pila completa</button>
+              <button id="menu-confirm" class="menu-button primary-button" type="button" hidden></button>
+            </div>
+          </div>
+        </div>
+
+        <div id="touch-controls" class="touch-controls" role="group" aria-label="Controles del juego">
+          <div class="d-pad" role="group" aria-label="Moverse">
+            <button type="button" data-direction="up" aria-label="Arriba"><span aria-hidden="true"></span></button>
+            <button type="button" data-direction="left" aria-label="Izquierda"><span aria-hidden="true"></span></button>
+            <button type="button" data-direction="down" aria-label="Abajo"><span aria-hidden="true"></span></button>
+            <button type="button" data-direction="right" aria-label="Derecha"><span aria-hidden="true"></span></button>
+          </div>
+          <button id="inventory-toggle" class="start-button" data-command="start" type="button" aria-label="START, mochila" aria-controls="farm-dialog" aria-expanded="false">START</button>
+          <div class="face-buttons" role="group" aria-label="Botones de acción">
+            <button type="button" data-command="x" aria-label="X, una unidad">X</button>
+            <button type="button" data-command="a" aria-label="A, interactuar o confirmar">A</button>
+            <button type="button" data-command="b" aria-label="B, cerrar">B</button>
+            <button type="button" data-command="y" aria-label="Y, toda la pila">Y</button>
           </div>
         </div>
       </div>
