@@ -24,7 +24,7 @@ const artForPlot = (plot: Farm['plots'][number]): Tile => {
   }
 };
 
-type FarmView = { farm: Farm; prompt: string; action?: string; announcement?: string };
+export type FarmView = { farm: Farm; prompt: string; action?: string; announcement?: string };
 type Target = { cell: Cell; type: 'door' } | { cell: Cell; type: 'plot'; index: number };
 
 export class FarmScene extends Phaser.Scene {
@@ -41,7 +41,11 @@ export class FarmScene extends Phaser.Scene {
   private plotSprites: Phaser.GameObjects.Image[] = [];
   private effects = new Set<Phaser.GameObjects.GameObject>();
 
-  constructor(private controls: Controls, private updateView: (view: FarmView) => void) {
+  constructor(
+    private controls: Controls,
+    private updateView: (view: FarmView) => void,
+    private onReady: () => void,
+  ) {
     super('farm');
   }
 
@@ -99,6 +103,7 @@ export class FarmScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.frameWorld, this);
     });
     this.reset();
+    this.onReady();
   }
 
   update(time: number): void {

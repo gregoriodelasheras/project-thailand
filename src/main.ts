@@ -1,10 +1,9 @@
-import Phaser from 'phaser';
+import type Phaser from 'phaser';
 import { Controls } from './controls';
 import { HARVEST_GOAL } from './farm';
-import { FarmScene } from './farm-scene';
+import type { FarmScene, FarmView } from './farm-scene';
 import { MAP_HEIGHT, MAP_WIDTH, TILE_SIZE } from './map';
 import turnipUrl from './assets/turnip.png';
-import './style.css';
 
 type LockableOrientation = ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> };
 
@@ -30,25 +29,28 @@ const feedback = document.querySelector<HTMLElement>('#feedback')!;
 document.querySelector<HTMLImageElement>('#result-crop')!.src = turnipUrl;
 
 const mobile = window.matchMedia('(pointer: coarse) and (hover: none)');
+const portrait = window.matchMedia('(orientation: portrait)');
 const orientation = screen.orientation as LockableOrientation | undefined;
 const controls = new Controls(touch, action);
-let started = !mobile.matches;
+let game: Phaser.Game | undefined;
+let scene: FarmScene | undefined;
+let startRequested = false;
+let sceneReady = false;
+let loadFailed = false;
 let completed = false;
-let gameReady = false;
 let lockedOrientation = false;
 let stageWidth = 0;
 let stageHeight = 0;
 
 function refreshDialogs(): void {
-  launch.hidden = started;
   result.hidden = !completed;
-  const playing = started && !completed;
+  const playing = stage.hasAttribute('data-playing') && !completed;
   gameParent.inert = !playing;
   gameInterface.inert = !playing;
   controls.setEnabled(playing);
 }
 
-const scene = new FarmScene(controls, ({ farm, prompt: hint, action: availableAction, announcement }) => {
+function updateView({ farm, prompt: hint, action: availableAction, announcement }: FarmView): void {
   day.textContent = String(farm.day);
   seeds.textContent = String(farm.seeds);
   harvest.textContent = String(farm.harvested);
@@ -61,25 +63,15 @@ const scene = new FarmScene(controls, ({ farm, prompt: hint, action: availableAc
   completed = reachedGoal;
   refreshDialogs();
   if (completed) replay.focus({ preventScroll: true });
-});
+}
 
 function resizeGame(): void {
-  const hostWidth = shell.clientWidth;
-  const hostHeight = shell.clientHeight;
-  if (hostWidth === 0 || hostHeight === 0) return;
+  const width = stage.clientWidth;
+  const height = stage.clientHeight;
+  if (width === 0 || height === 0) return;
 
-  const rotated = mobile.matches && hostHeight > hostWidth;
-  const width = rotated ? hostHeight : hostWidth;
-  const height = rotated ? hostWidth : hostHeight;
-  if (width !== stageWidth || height !== stageHeight || rotated !== shell.hasAttribute('data-rotated')) {
-    controls.clear();
-    stageWidth = width;
-    stageHeight = height;
-    stage.style.setProperty('--stage-width', width + 'px');
-    stage.style.setProperty('--stage-height', height + 'px');
-  }
-  shell.toggleAttribute('data-mobile', mobile.matches);
-  shell.toggleAttribute('data-rotated', rotated);
+  stageWidth = width;
+  stageHeight = height;
 
   // Fit the playable map, then extend the low-resolution canvas through the surrounding scenery.
   const zoom = Math.min(width / MAP_PIXEL_WIDTH, height / MAP_PIXEL_HEIGHT);
@@ -87,9 +79,29 @@ function resizeGame(): void {
   const canvasHeight = Math.ceil(height / zoom / 2) * 2;
   gameParent.style.setProperty('--canvas-width', canvasWidth * zoom + 'px');
   gameParent.style.setProperty('--canvas-height', canvasHeight * zoom + 'px');
-  if (gameReady && (game.scale.width !== canvasWidth || game.scale.height !== canvasHeight)) {
+  if (game && (game.scale.width !== canvasWidth || game.scale.height !== canvasHeight)) {
     game.scale.resize(canvasWidth, canvasHeight);
   }
+}
+
+function showGameWhenReady(): void {
+  if (!startRequested || !sceneReady || !game) return;
+
+  resizeGame();
+  game.events.once('postrender', () => {
+    // Wait for a frame at the new canvas size if fullscreen changed the layout.
+    if (stage.clientWidth !== stageWidth || stage.clientHeight !== stageHeight) {
+      showGameWhenReady();
+      return;
+    }
+    stage.toggleAttribute('data-playing', true);
+    stage.inert = false;
+    launch.hidden = true;
+    launch.removeAttribute('aria-busy');
+    document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#182822');
+    refreshDialogs();
+    gameParent.focus({ preventScroll: true });
+  });
 }
 
 async function enterFullscreen(): Promise<void> {
@@ -121,15 +133,20 @@ function updateFullscreen(): void {
 }
 
 function restart(): void {
-  scene.reset();
+  scene?.reset();
   gameParent.focus({ preventScroll: true });
 }
 
 start.addEventListener('click', () => {
-  void enterFullscreen();
-  started = true;
-  refreshDialogs();
-  gameParent.focus({ preventScroll: true });
+  if (loadFailed) {
+    window.location.reload();
+    return;
+  }
+  if (mobile.matches) void enterFullscreen();
+  startRequested = true;
+  start.disabled = true;
+  launch.setAttribute('aria-busy', 'true');
+  showGameWhenReady();
 });
 
 fullscreen.addEventListener('click', () => {
@@ -149,6 +166,11 @@ document.addEventListener('fullscreenchange', () => {
   }
   updateFullscreen();
   resizeGame();
+  requestAnimationFrame(() => {
+    if (stage.hasAttribute('data-playing') && !completed) {
+      gameParent.focus({ preventScroll: true });
+    }
+  });
 });
 
 orientation?.addEventListener('change', () => {
@@ -156,46 +178,55 @@ orientation?.addEventListener('change', () => {
   resizeGame();
 });
 
+portrait.addEventListener('change', () => controls.clear());
+
 mobile.addEventListener('change', () => {
-  if (!mobile.matches && !started) {
-    started = true;
-    refreshDialogs();
-  }
   controls.clear();
   resizeGame();
 });
 
 document.querySelector<HTMLButtonElement>('#reset')!.addEventListener('click', restart);
 replay.addEventListener('click', restart);
-for (const [dialog, button] of [[launch, start], [result, replay]] as const) {
-  dialog.addEventListener('keydown', (event) => {
-    if (event.key === 'Tab') {
-      event.preventDefault();
-      button.focus();
-    }
-  });
-}
+result.addEventListener('keydown', (event) => {
+  if (event.key === 'Tab') {
+    event.preventDefault();
+    replay.focus();
+  }
+});
 
 refreshDialogs();
 updateFullscreen();
-if (!started) start.focus({ preventScroll: true });
-
-const game = new Phaser.Game({
-  type: Phaser.AUTO,
-  parent: gameParent,
-  width: MAP_PIXEL_WIDTH,
-  height: MAP_PIXEL_HEIGHT,
-  scale: { mode: Phaser.Scale.NONE },
-  pixelArt: true,
-  backgroundColor: '#81a758',
-  callbacks: {
-    postBoot: () => {
-      gameReady = true;
-      requestAnimationFrame(resizeGame);
-    },
-  },
-  scene,
-});
-
-new ResizeObserver(resizeGame).observe(shell);
+stage.hidden = false;
+start.disabled = false;
+new ResizeObserver(resizeGame).observe(stage);
 resizeGame();
+
+void Promise.all([import('phaser'), import('./farm-scene')]).then(([{ default: Phaser }, { FarmScene }]) => {
+  scene = new FarmScene(controls, updateView, () => {
+    sceneReady = true;
+    showGameWhenReady();
+  });
+
+  new Phaser.Game({
+    type: Phaser.AUTO,
+    parent: gameParent,
+    width: MAP_PIXEL_WIDTH,
+    height: MAP_PIXEL_HEIGHT,
+    scale: { mode: Phaser.Scale.NONE },
+    pixelArt: true,
+    backgroundColor: '#81a758',
+    callbacks: {
+      postBoot: (instance) => {
+        game = instance;
+        resizeGame();
+      },
+    },
+    scene,
+  });
+}).catch((error: unknown) => {
+  console.error('Suruyin Moon could not load.', error);
+  loadFailed = true;
+  start.textContent = 'Recargar';
+  start.disabled = false;
+  launch.removeAttribute('aria-busy');
+});

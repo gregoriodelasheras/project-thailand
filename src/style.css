@@ -2,7 +2,7 @@
   color-scheme: dark;
   font-family: system-ui, sans-serif;
   color: #fff2d5;
-  background: #182822;
+  background: #73b9eb;
   font-synthesis: none;
   --sun: #ffdc91;
   --pale: #f6efda;
@@ -46,7 +46,8 @@ button:focus-visible, [tabindex]:focus-visible {
   inset: 0;
   height: 100dvh;
   overflow: hidden;
-  background: #81a758;
+  background: #182822;
+  container: game-view / size;
 }
 
 .game-shell:fullscreen {
@@ -57,21 +58,86 @@ button:focus-visible, [tabindex]:focus-visible {
 .game-stage {
   position: absolute;
   inset: 0;
-  width: var(--stage-width, 100%);
-  height: var(--stage-height, 100%);
   overflow: hidden;
+  visibility: hidden;
+  container-type: size;
 }
 
-.game-shell[data-rotated] {
-  --safe-top: env(safe-area-inset-right, 0px);
-  --safe-right: env(safe-area-inset-bottom, 0px);
-  --safe-bottom: env(safe-area-inset-left, 0px);
-  --safe-left: env(safe-area-inset-top, 0px);
+.game-stage[data-playing] { visibility: visible; }
+
+@container game-view (max-aspect-ratio: 1 / 1) {
+  .game-stage {
+    inset: 50% 0 auto;
+    aspect-ratio: 16 / 9;
+    transform: translateY(-50%);
+  }
 }
 
-.game-shell[data-rotated] .game-stage {
-  inset: 50% auto auto 50%;
-  transform: translate(-50%, -50%) rotate(90deg);
+@media (pointer: coarse) and (hover: none) {
+  @container game-view (max-aspect-ratio: 1 / 1) {
+    .game-stage {
+      --safe-top: env(safe-area-inset-right, 0px);
+      --safe-right: env(safe-area-inset-bottom, 0px);
+      --safe-bottom: env(safe-area-inset-left, 0px);
+      --safe-left: env(safe-area-inset-top, 0px);
+      inset: 50% auto auto 50%;
+      width: 100cqh;
+      height: 100cqw;
+      aspect-ratio: auto;
+      transform: translate(-50%, -50%) rotate(90deg);
+    }
+  }
+}
+
+.welcome {
+  position: absolute;
+  inset: 0;
+  display: grid;
+  align-content: center;
+  justify-items: center;
+  gap: clamp(12px, 3.4dvh, 28px);
+  padding: calc(var(--safe-top) + 12px) calc(var(--safe-right) + 12px)
+    calc(var(--safe-bottom) + 12px) calc(var(--safe-left) + 12px);
+  background: #73b9eb url('./assets/welcome-sky.png') center / cover no-repeat;
+  image-rendering: pixelated;
+}
+
+.welcome-title {
+  width: min(82vw, 456px, calc((100dvh - 110px) * 1.875));
+  margin: 0;
+  color: #492b3e;
+  text-align: center;
+}
+
+.welcome-title img {
+  display: block;
+  width: 100%;
+  height: auto;
+  image-rendering: pixelated;
+}
+
+.welcome-button {
+  min-width: 148px;
+  min-height: 56px;
+  padding: 8px 24px;
+  border: 2px solid #fff1d1;
+  border-radius: 4px;
+  background: #803b62;
+  color: #fff1d1;
+  box-shadow: inset 0 3px #ad587d, inset 0 -4px #582845,
+    0 0 0 2px #572942, 0 5px #63324f;
+  font: 900 clamp(1rem, 2.7vw, 1.25rem)/1 ui-monospace, monospace;
+  letter-spacing: .12em;
+  text-transform: uppercase;
+}
+
+.welcome-button:hover { background: #923f6b; }
+.welcome-button:active { transform: translateY(2px); }
+.welcome-button:disabled { cursor: wait; }
+
+.welcome-button:focus-visible {
+  outline: 2px dashed #4c2a47;
+  outline-offset: 6px;
 }
 
 .game {
@@ -90,6 +156,8 @@ button:focus-visible, [tabindex]:focus-visible {
   display: block;
   width: var(--canvas-width, 100%) !important;
   height: var(--canvas-height, 100%) !important;
+  min-width: 100%;
+  min-height: 100%;
   transform: translate(-50%, -50%);
   image-rendering: pixelated;
 }
@@ -248,13 +316,12 @@ button:focus-visible, [tabindex]:focus-visible {
     -webkit-touch-callout: none;
   }
 
-  .game-shell[data-mobile] .key-guide { display: none; }
-
   .d-pad {
+    --direction-size: clamp(56px, 16cqh, 68px);
     display: grid;
-    grid-template-columns: repeat(3, 44px);
-    grid-template-rows: repeat(2, 44px);
-    gap: 3px;
+    grid-template-columns: repeat(3, var(--direction-size));
+    grid-template-rows: repeat(2, var(--direction-size));
+    gap: 5px;
   }
 
   .d-pad button, .touch-action {
@@ -273,8 +340,8 @@ button:focus-visible, [tabindex]:focus-visible {
   }
 
   .d-pad span {
-    width: 15px;
-    height: 13px;
+    width: 19px;
+    height: 16px;
     clip-path: polygon(50% 0, 100% 100%, 0 100%);
     background: currentColor;
   }
@@ -288,19 +355,23 @@ button:focus-visible, [tabindex]:focus-visible {
   .d-pad [data-direction="right"] span { transform: rotate(90deg); }
 
   .touch-action {
-    width: 110px;
-    min-height: 56px;
+    width: clamp(124px, 17cqw, 152px);
+    min-height: clamp(64px, 19cqh, 80px);
     padding: 4px 8px;
     border-radius: 12px;
     color: #2d2113;
     background: #ffda8bd9;
-    font-size: .85rem;
+    font-size: .95rem;
     font-weight: 760;
     line-height: 1.15;
   }
 
   .d-pad button:active, .d-pad button.is-pressed { background: #497257f5; }
   .touch-action:active { background: #fff0bcf5; }
+}
+
+@media (pointer: coarse) and (hover: none) {
+  .key-guide { display: none; }
 }
 
 .game-dialog {
@@ -339,15 +410,6 @@ button:focus-visible, [tabindex]:focus-visible {
   color: var(--pale);
   font-size: .87rem;
   line-height: 1.35;
-}
-
-.moon {
-  width: 32px;
-  height: 32px;
-  margin-bottom: 8px;
-  border-radius: 50%;
-  box-shadow: inset -9px -5px var(--sun);
-  transform: rotate(12deg);
 }
 
 .result-crop { image-rendering: pixelated; }
