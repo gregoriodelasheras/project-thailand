@@ -3,16 +3,23 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <meta name="theme-color" content="#182822" />
+    <meta name="theme-color" content="#73b9eb" />
     <meta name="description" content="Suruyin Moon, una demo de granja en pixel art. Siembra, riega y recoge tus primeros nabos." />
     <link rel="icon" type="image/png" href="/project-thailand/assets/turnip-CjE3Gv1e.png" />
     <title>Suruyin Moon</title>
-    <script type="module" crossorigin src="/project-thailand/assets/index-WUXZTpl9.js"></script>
-    <link rel="stylesheet" crossorigin href="/project-thailand/assets/index-DDDcKsGw.css">
+    <script type="module" crossorigin src="/project-thailand/assets/index-Bl2-cm_i.js"></script>
+    <link rel="stylesheet" crossorigin href="/project-thailand/assets/index-DCFy6mWp.css">
   </head>
   <body>
     <main id="game-shell" class="game-shell">
-      <div id="game-stage" class="game-stage">
+      <section id="launch" class="welcome" aria-labelledby="launch-title">
+        <h1 id="launch-title" class="welcome-title">
+          <img src="/project-thailand/assets/welcome-logo-BaKhxayg.png" alt="Suruyin Moon" width="240" height="128" />
+        </h1>
+        <button id="start" class="welcome-button" type="button" disabled>Jugar</button>
+      </section>
+
+      <div id="game-stage" class="game-stage" hidden inert>
         <div id="game" class="game" tabindex="0" aria-label="Mapa de la granja" aria-describedby="game-goal"></div>
         <div id="game-interface" class="game-interface">
           <header class="hud">
@@ -55,15 +62,6 @@
           </div>
         </div>
         <p id="feedback" class="sr-only" role="status"></p>
-
-        <div id="launch" class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="launch-title" hidden>
-          <div class="dialog-panel">
-            <span class="moon" aria-hidden="true"></span>
-            <h2 id="launch-title">Suruyin Moon</h2>
-            <p>Riega tus cultivos y duerme en la casa hasta cosechar tres nabos.</p>
-            <button id="start" class="primary-button" type="button">Jugar</button>
-          </div>
-        </div>
 
         <div id="result" class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
           <div class="dialog-panel">
