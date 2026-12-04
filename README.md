@@ -1,4 +1,4 @@
-# Huerto al alba
+# Suruyin Moon
 
 Demo de granja de Project Thailand. Prepara la tierra, siembra y recoge tres nabos en un mapa de pixel art original.
 
@@ -6,9 +6,9 @@ Demo de granja de Project Thailand. Prepara la tierra, siembra y recoge tres nab
 
 ## Controles
 
-- **Teclado** — WASD o flechas para moverse y Espacio para actuar.
-- **Pantalla táctil** — Cruceta para moverse y botón de acción para interactuar.
-- Mira hacia una parcela o hacia la puerta de la casa. El recuadro amarillo y el panel muestran dónde y qué puedes hacer.
+- **Teclado** — WASD o flechas para moverse y Espacio para actuar. El botón superior abre o cierra la pantalla completa.
+- **Pantalla táctil** — Toca «Jugar» y sostén el teléfono de lado. Usa la cruceta para moverte y el botón de acción para interactuar.
+- Mira hacia una parcela o hacia la puerta de la casa. El recuadro amarillo y el aviso en la parte superior indican dónde y qué puedes hacer.
 - «Reiniciar demo» comienza desde el día 1. Recargar la página también reinicia la partida.
 
 ## Prueba manual

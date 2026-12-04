@@ -81,9 +81,12 @@ export function isBlocked(cell: Cell): boolean {
 }
 
 export function groundTile(column: number, row: number): Tile {
-  const speckle = (column * 19 + row * 31 + column * row * 11) % 29;
-  if (column === waterStarts[row]) return speckle % 3 === 0 ? Tile.BankReeds : Tile.Bank;
-  if (column > waterStarts[row]) return speckle % 3 === 0 ? Tile.Ripples : Tile.Water;
+  const edgeRow = Math.max(0, Math.min(row, MAP_HEIGHT - 1));
+  const bank = waterStarts[edgeRow];
+  const hash = column * 19 + row * 31 + column * row * 11;
+  const speckle = ((hash % 29) + 29) % 29;
+  if (column === bank) return speckle % 3 === 0 ? Tile.BankReeds : Tile.Bank;
+  if (column > bank) return speckle % 3 === 0 ? Tile.Ripples : Tile.Water;
   if (column === 5 && row >= 6 && row <= 10) return row === 8 ? Tile.Path : Tile.PathVertical;
   if (row === 8 && column >= 6 && column <= 14) return column === 14 ? Tile.PathFoot : Tile.PathHorizontal;
   if (row === 6 && column === 6) return Tile.PathEdge;

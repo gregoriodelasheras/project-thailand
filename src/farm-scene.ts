@@ -6,7 +6,7 @@ import {
   isBlocked, plotCells, sameCell, spawn, trees, type Cell,
 } from './map';
 import tilesUrl from './assets/tiles.png';
-import farmerUrl from './assets/farmer.png';
+import protagonistUrl from './assets/protagonist.png';
 import houseUrl from './assets/farmhouse.png';
 import oakUrl from './assets/oak.png';
 import pineUrl from './assets/pine.png';
@@ -35,6 +35,9 @@ export class FarmScene extends Phaser.Scene {
   private foot = 1;
   private player!: Phaser.GameObjects.Sprite;
   private marker!: Phaser.GameObjects.Graphics;
+  private scenery!: Phaser.GameObjects.Container;
+  private sceneryColumns = -1;
+  private sceneryRows = -1;
   private plotSprites: Phaser.GameObjects.Image[] = [];
   private effects = new Set<Phaser.GameObjects.GameObject>();
 
@@ -44,7 +47,7 @@ export class FarmScene extends Phaser.Scene {
 
   preload(): void {
     this.load.spritesheet('tiles', tilesUrl, { frameWidth: TILE_SIZE, frameHeight: TILE_SIZE });
-    this.load.spritesheet('farmer', farmerUrl, { frameWidth: 16, frameHeight: 20 });
+    this.load.spritesheet('protagonist', protagonistUrl, { frameWidth: 16, frameHeight: 24 });
     this.load.image('house', houseUrl);
     this.load.image('oak', oakUrl);
     this.load.image('pine', pineUrl);
@@ -52,6 +55,9 @@ export class FarmScene extends Phaser.Scene {
   }
 
   create(): void {
+    this.scenery = this.add.container().setDepth(-1);
+    this.sceneryColumns = -1;
+    this.sceneryRows = -1;
     const rippleTiles: Phaser.GameObjects.Image[] = [];
     for (let row = 0; row < MAP_HEIGHT; row += 1) {
       for (let column = 0; column < MAP_WIDTH; column += 1) {
@@ -86,7 +92,12 @@ export class FarmScene extends Phaser.Scene {
     }
 
     this.marker = this.add.graphics();
-    this.player = this.add.sprite(0, 0, 'farmer', frames.down).setOrigin(0.5, 1);
+    this.player = this.add.sprite(0, 0, 'protagonist', frames.down).setOrigin(0.5, 1);
+    this.frameWorld();
+    this.scale.on(Phaser.Scale.Events.RESIZE, this.frameWorld, this);
+    this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
+      this.scale.off(Phaser.Scale.Events.RESIZE, this.frameWorld, this);
+    });
     this.reset();
   }
 
@@ -108,6 +119,7 @@ export class FarmScene extends Phaser.Scene {
     this.direction = 'down';
     this.nextMoveAt = 0;
     this.foot = 1;
+    this.cameras.main.resetFX();
     this.tweens.killTweensOf(this.player);
     for (const effect of this.effects) {
       this.tweens.killTweensOf(effect);
@@ -125,6 +137,35 @@ export class FarmScene extends Phaser.Scene {
 
   private addTile([column, row]: Cell, tile: Tile): Phaser.GameObjects.Image {
     return this.add.image(column * TILE_SIZE, row * TILE_SIZE, 'tiles', tile).setOrigin(0);
+  }
+
+  private frameWorld(): void {
+    const { width, height } = this.scale.gameSize;
+    this.cameras.main.centerOn(MAP_WIDTH * TILE_SIZE / 2, MAP_HEIGHT * TILE_SIZE / 2);
+
+    const columns = Math.max(0, Math.ceil((width / TILE_SIZE - MAP_WIDTH) / 2));
+    const rows = Math.max(0, Math.ceil((height / TILE_SIZE - MAP_HEIGHT) / 2));
+    if (columns === this.sceneryColumns && rows === this.sceneryRows) return;
+
+    this.sceneryColumns = columns;
+    this.sceneryRows = rows;
+    this.scenery.removeAll(true);
+    for (let row = -rows; row < MAP_HEIGHT + rows; row += 1) {
+      for (let column = -columns; column < MAP_WIDTH + columns; column += 1) {
+        if (column >= 0 && column < MAP_WIDTH && row >= 0 && row < MAP_HEIGHT) continue;
+        const tile = groundTile(column, row);
+        this.scenery.add(this.addTile([column, row], tile));
+      }
+    }
+
+    for (let column = -2; column >= -columns; column -= 3) {
+      for (let row = Math.abs(column) % 4; row < MAP_HEIGHT; row += 5) {
+        const kind = (row - column) % 2 === 0 ? 'pine' : 'oak';
+        const tree = this.add.image((column + 0.5) * TILE_SIZE, this.feet([column, row]) + 2, kind)
+          .setOrigin(0.5, 1);
+        this.scenery.add(tree);
+      }
+    }
   }
 
   private ahead(): Cell {
@@ -173,9 +214,7 @@ export class FarmScene extends Phaser.Scene {
     if (target.type === 'door') {
       this.farm = sleep(this.farm);
       this.nextMoveAt = time + 290;
-      const night = this.add.rectangle(0, 0, MAP_WIDTH * TILE_SIZE, MAP_HEIGHT * TILE_SIZE, 0x182e39, 0.68)
-        .setOrigin(0).setDepth(300);
-      this.fadeEffect(night, 280, 0);
+      this.cameras.main.fadeIn(280, 24, 46, 57);
       this.refresh('Día ' + this.farm.day + '. Revisa tus cultivos.');
       return;
     }
@@ -201,16 +240,12 @@ export class FarmScene extends Phaser.Scene {
     this.refresh(result.message);
   }
 
-  private fadeEffect(
-    effect: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle,
-    duration: number,
-    rise = 10,
-  ): void {
+  private fadeEffect(effect: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle, duration: number): void {
     this.effects.add(effect);
     this.tweens.add({
       targets: effect,
       alpha: 0,
-      y: effect.y - rise,
+      y: effect.y - 10,
       duration,
       onComplete: () => {
         this.effects.delete(effect);

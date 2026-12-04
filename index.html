@@ -2,30 +2,47 @@
 <html lang="es">
   <head>
     <meta charset="UTF-8" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#182822" />
-    <meta name="description" content="Una demo de granja en pixel art. Siembra, riega y recoge tus primeros nabos." />
+    <meta name="description" content="Suruyin Moon, una demo de granja en pixel art. Siembra, riega y recoge tus primeros nabos." />
     <link rel="icon" type="image/png" href="/src/assets/turnip.png" />
-    <title>Huerto al alba</title>
+    <title>Suruyin Moon</title>
   </head>
   <body>
-    <main class="cartridge">
-      <header class="masthead">
-        <h1>Huerto al alba</h1>
-      </header>
-
-      <div class="game-layout">
-        <section class="play-area" aria-label="Granja">
-          <div class="game-frame">
-            <div id="game" class="game" tabindex="0" aria-label="Mapa de la granja"></div>
-            <div id="result" class="result" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
-              <img id="result-crop" class="result-crop" width="48" height="48" alt="" />
-              <h2 id="result-title">¡Primera cosecha!</h2>
-              <p>Has recogido tres nabos.</p>
-              <button id="replay" class="primary-button" type="button">Volver a jugar</button>
+    <main id="game-shell" class="game-shell">
+      <div id="game-stage" class="game-stage">
+        <div id="game" class="game" tabindex="0" aria-label="Mapa de la granja" aria-describedby="game-goal"></div>
+        <div id="game-interface" class="game-interface">
+          <header class="hud">
+            <h1 class="wordmark">Suruyin Moon</h1>
+            <dl class="stats" aria-label="Estado de la partida">
+              <div>
+                <dt>Día</dt>
+                <dd id="day">1</dd>
+              </div>
+              <div>
+                <dt>Semillas</dt>
+                <dd id="seeds">6</dd>
+              </div>
+              <div>
+                <dt>Cosecha</dt>
+                <dd><span id="harvest">0</span><span class="stat-total">/3</span></dd>
+              </div>
+            </dl>
+            <div class="view-actions" role="group" aria-label="Opciones del juego">
+              <button id="fullscreen" class="icon-button" type="button" aria-label="Pantalla completa" title="Pantalla completa" hidden>
+                <span class="fullscreen-icon" aria-hidden="true"></span>
+              </button>
+              <button id="reset" class="icon-button" type="button" aria-label="Reiniciar demo" title="Reiniciar demo">
+                <span class="reset-icon" aria-hidden="true">↻</span>
+              </button>
             </div>
-          </div>
-          <div id="touch-controls" class="touch-controls" aria-label="Controles táctiles">
+            <p id="prompt" class="prompt">Acércate a una parcela.</p>
+          </header>
+
+          <p id="game-goal" class="sr-only">Cosecha tres nabos. Riega cada cultivo y duerme en la casa para que crezca.</p>
+          <p class="key-guide"><span><kbd>WASD</kbd> o <kbd>↑↓←→</kbd> Moverse</span><span><kbd>Espacio</kbd> Actuar</span></p>
+          <div id="touch-controls" class="touch-controls" role="group" aria-label="Controles táctiles">
             <div class="d-pad" role="group" aria-label="Moverse">
               <button type="button" data-direction="up" aria-label="Arriba"><span aria-hidden="true"></span></button>
               <button type="button" data-direction="left" aria-label="Izquierda"><span aria-hidden="true"></span></button>
@@ -34,40 +51,26 @@
             </div>
             <button id="touch-action" class="touch-action" type="button">Acción</button>
           </div>
-        </section>
+        </div>
+        <p id="feedback" class="sr-only" role="status"></p>
 
-        <aside class="farm-panel" aria-label="Estado y controles">
-          <dl class="stats" aria-label="Estado de la partida">
-            <div>
-              <dt>Día</dt>
-              <dd id="day">1</dd>
-            </div>
-            <div>
-              <dt>Semillas</dt>
-              <dd id="seeds">6</dd>
-            </div>
-            <div>
-              <dt>Cosecha</dt>
-              <dd><span id="harvest">0</span><span class="stat-total"> / 3</span></dd>
-            </div>
-          </dl>
-
-          <div class="field-notes">
-            <h2>Tu objetivo</h2>
-            <p>Cosecha tres nabos. Riega cada cultivo y duerme en la casa para que crezca.</p>
-            <div class="prompt">
-              <span class="prompt-marker" aria-hidden="true"></span>
-              <p id="prompt">Acércate a una parcela.</p>
-            </div>
-            <p id="feedback" class="sr-only" role="status"></p>
+        <div id="launch" class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="launch-title" hidden>
+          <div class="dialog-panel">
+            <span class="moon" aria-hidden="true"></span>
+            <h2 id="launch-title">Suruyin Moon</h2>
+            <p>Riega tus cultivos y duerme en la casa hasta cosechar tres nabos.</p>
+            <button id="start" class="primary-button" type="button">Jugar</button>
           </div>
+        </div>
 
-          <div class="panel-footer">
-            <p class="key-guide"><span><kbd>WASD</kbd> o <kbd>↑↓←→</kbd> Moverse</span><span><kbd>Espacio</kbd> Actuar</span></p>
-            <p class="touch-guide">Usa la cruceta para moverte y el botón Acción para interactuar.</p>
-            <button id="reset" class="reset-button" type="button">Reiniciar demo</button>
+        <div id="result" class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="result-title" hidden>
+          <div class="dialog-panel">
+            <img id="result-crop" class="result-crop" width="48" height="48" alt="" />
+            <h2 id="result-title">¡Primera cosecha!</h2>
+            <p>Has recogido tres nabos.</p>
+            <button id="replay" class="primary-button" type="button">Volver a jugar</button>
           </div>
-        </aside>
+        </div>
       </div>
     </main>
     <script type="module" src="/src/main.ts"></script>

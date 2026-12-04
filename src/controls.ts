@@ -15,6 +15,7 @@ export const steps: Record<Direction, readonly [number, number]> = {
 };
 
 export class Controls {
+  private enabled = true;
   private held = new Map<string | number, Direction>();
   private pendingDirection?: Direction;
   private pendingAction = false;
@@ -26,7 +27,7 @@ export class Controls {
       this.directionButtons.set(button, direction);
 
       button.addEventListener('pointerdown', (event) => {
-        if (event.button !== 0) return;
+        if (!this.enabled || event.button !== 0) return;
         event.preventDefault();
         button.setPointerCapture(event.pointerId);
         this.press(event.pointerId, direction);
@@ -39,15 +40,23 @@ export class Controls {
       }
 
       button.addEventListener('click', (event) => {
-        if (event.detail === 0) this.pendingDirection = direction;
+        if (this.enabled && event.detail === 0) this.pendingDirection = direction;
       });
       button.addEventListener('contextmenu', (event) => event.preventDefault());
     }
 
-    action.addEventListener('click', () => { this.pendingAction = true; });
+    action.addEventListener('pointerdown', (event) => {
+      if (!this.enabled || event.button !== 0) return;
+      event.preventDefault();
+      this.pendingAction = true;
+    });
+    action.addEventListener('click', (event) => {
+      if (this.enabled && event.detail === 0) this.pendingAction = true;
+    });
     action.addEventListener('contextmenu', (event) => event.preventDefault());
 
     window.addEventListener('keydown', (event) => {
+      if (!this.enabled) return;
       const target = event.target;
       if ((target instanceof HTMLElement && target.matches('input, textarea, select, [contenteditable]')) ||
           event.ctrlKey || event.altKey || event.metaKey) return;
@@ -68,6 +77,11 @@ export class Controls {
     document.addEventListener('visibilitychange', () => {
       if (document.hidden) this.clear();
     });
+  }
+
+  setEnabled(enabled: boolean): void {
+    this.enabled = enabled;
+    if (!enabled) this.clear();
   }
 
   takeDirection(): Direction | undefined {
