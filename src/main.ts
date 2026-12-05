@@ -10,12 +10,12 @@ import { enableFarmAudio } from './farm-audio';
 import { createFarmMenus } from './farm-menus';
 import { createInventorySlot } from './inventory-slot';
 import type { FarmScene, FarmView } from './farm-scene';
-import { MAP_HEIGHT, MAP_WIDTH, TILE_SIZE } from './map';
+import { maps, TILE_SIZE, type MapId } from './map';
 
 type LockableOrientation = ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> };
 
-const MAP_PIXEL_WIDTH = (MAP_WIDTH + 2) * TILE_SIZE;
-const MAP_PIXEL_HEIGHT = (MAP_HEIGHT + 2) * TILE_SIZE;
+const FARM_PIXEL_WIDTH = (maps.farm.width + maps.farm.margin) * TILE_SIZE;
+const FARM_PIXEL_HEIGHT = (maps.farm.height + maps.farm.margin) * TILE_SIZE;
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const stage = document.querySelector<HTMLDivElement>('#game-stage')!;
@@ -41,8 +41,9 @@ const automaticTool = document.querySelector<HTMLElement>('#automatic-tool')!;
 const automaticIcon = automaticTool.querySelector('img')!;
 const checkpointStore = createCheckpointStore(() => window.localStorage);
 const loaded = checkpointStore.load();
-let unreadableSave = loaded.kind === 'invalid';
+let unreadableSave = loaded.kind === 'invalid' || loaded.kind === 'incompatible';
 let renderedFarm: Farm | undefined;
+let activeMap: MapId = 'farm';
 let renderedMinute: number | undefined;
 let renderedActiveSlot: number | undefined;
 let feedbackTimer: number | undefined;
@@ -116,7 +117,18 @@ function refreshDialogs(): void {
   inventoryToggle.disabled = !playing || !dialog.hidden;
 }
 
-function updateView({ farm, menu, minute, activeSlot, announcement, forcedSleep }: FarmView): void {
+function updateView({ map, transitioning, farm, menu, minute, activeSlot, announcement, forcedSleep }: FarmView): void {
+  if (map !== activeMap) {
+    activeMap = map;
+    cancelPointer();
+    resizeGame();
+  }
+  if (transitioning) gameParent.setAttribute('aria-busy', 'true');
+  else gameParent.removeAttribute('aria-busy');
+  if (stage.dataset.map !== map) {
+    stage.dataset.map = map;
+    gameParent.setAttribute('aria-label', map === 'farm' ? 'Mapa de la granja' : 'Interior de la cabaña');
+  }
   if (minute !== renderedMinute) {
     clock.textContent = formatHour(minute);
     clock.setAttribute('datetime', formatHour(minute));
@@ -185,8 +197,11 @@ function resizeGame(): void {
   stageWidth = width;
   stageHeight = height;
 
-  // Fit the playable map, then extend the low-resolution canvas through the surrounding scenery.
-  const zoom = Math.min(width / MAP_PIXEL_WIDTH, height / MAP_PIXEL_HEIGHT);
+  // Keep the cabin threshold clear of the hotbar on short landscape screens.
+  const map = maps[activeMap];
+  const roomHeight = activeMap === 'cabin' ? Math.max(1, height - 108) : height;
+  const zoom = Math.min(width / ((map.width + map.margin) * TILE_SIZE),
+    height / ((map.height + map.margin) * TILE_SIZE), roomHeight / (map.height * TILE_SIZE));
   const canvasWidth = Math.ceil(width / zoom / 2) * 2;
   const canvasHeight = Math.ceil(height / zoom / 2) * 2;
   gameParent.style.setProperty('--canvas-width', canvasWidth * zoom + 'px');
@@ -293,6 +308,7 @@ stage.addEventListener('wheel', (event) => {
 refreshDialogs();
 if (loaded.kind === 'saved') start.textContent = 'Continuar';
 if (loaded.kind === 'invalid') showSaveStatus('Guardado ilegible. Reinicia la partida para reemplazarlo.');
+if (loaded.kind === 'incompatible') showSaveStatus('El campo no tiene espacio para trasladar todos los cultivos de esta partida.');
 if (loaded.kind === 'unavailable') showSaveStatus('El guardado local no está disponible.');
 stage.hidden = false;
 start.disabled = false;
@@ -315,8 +331,8 @@ async function bootGame(): Promise<void> {
     new Phaser.Game({
       type: Phaser.AUTO,
       parent: gameParent,
-      width: MAP_PIXEL_WIDTH,
-      height: MAP_PIXEL_HEIGHT,
+      width: FARM_PIXEL_WIDTH,
+      height: FARM_PIXEL_HEIGHT,
       scale: { mode: Phaser.Scale.NONE },
       pixelArt: true,
       backgroundColor: '#81a758',

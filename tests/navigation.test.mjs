@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
-import { directionTo, findPath, findShore, neighbors } from '../src/navigation.ts';
-import { isBlocked, terrainAt, westExit } from '../src/map.ts';
+import { directionTo, findPath, findShore } from '../src/navigation.ts';
+import { bedside, door, doorstep, furnishings, isBlocked, portalAt, terrainAt, westExit } from '../src/map.ts';
 import { canvasPoint } from '../src/pointer-coordinates.ts';
 
 test('A* takes the shortest cardinal route around an obstacle and reuses cleared ground', () => {
@@ -19,26 +19,38 @@ test('A* takes the shortest cardinal route around an obstacle and reuses cleared
   assert.deepEqual(findPath(start, [end], { 'large-rock@6,11': 2 }), [[6, 11], end]);
 });
 
-test('approaches choose a reachable neighboring tile, and scenery is outside the walkable map', () => {
-  const door = [5, 5];
-  const doorstep = [5, 6];
-  assert.deepEqual(findPath([5, 7], neighbors(door), {}), [doorstep]);
-  assert.deepEqual(findPath(doorstep, neighbors(door), {}), []);
+test('the west path is straight and the doorway is approached through its portal', () => {
+  const expected = Array.from({ length: 6 }, (_, column) => [column, 7]);
+  assert.deepEqual(findPath(westExit.cell, [doorstep], {}), expected);
   assert.equal(findPath(doorstep, [door], {}), undefined);
   assert.equal(findPath([0, 7], [[-2, 7]], {}), undefined);
   assert.deepEqual(findPath([0, 7], [westExit.cell], {}), [westExit.cell]);
+  assert.deepEqual(portalAt('farm', door), {
+    cell: door, approach: doorstep, arrival: { map: 'cabin', cell: [5, 6], direction: 'up' },
+  });
 });
 
-test('a shore must touch the same reachable stretch of water within three steps', () => {
-  const from = [14, 8];
-  assert.equal(findShore(from, [19, 0], {}, 'fishable'), undefined);
-  assert.equal(findShore(from, [18, 6], {}, 'refillsWater'), undefined, 'fence tiles are not water');
-  assert.deepEqual(findShore(from, [17, 8], {}, 'fishable').cell, [17, 8]);
+test('the cabin has a route from the exit to the bed around solid furniture', () => {
+  const exit = portalAt('cabin', [5, 7]);
+  assert.deepEqual(exit.arrival, { map: 'farm', cell: doorstep, direction: 'left' });
+  assert.equal(isBlocked(exit.cell, {}, 'cabin'), true);
+  const path = findPath(exit.approach, [bedside.cell], {}, 'cabin');
+  assert.deepEqual(path.at(-1), bedside.cell);
+  for (const { tiles } of furnishings) {
+    for (const cell of tiles) assert.equal(isBlocked(cell, {}, 'cabin'), true);
+  }
+});
 
-  const alternate = findShore(from, [19, 6], {}, 'refillsWater');
-  assert.deepEqual(alternate.cell, [17, 7]);
-  assert.ok(directionTo(alternate.path.at(-1), alternate.cell));
-  for (const bank of alternate.path) assert.notEqual(terrainAt(bank), 'river');
+test('the pier leads to its fishing tile and other reachable banks stay available', () => {
+  const from = [14, 8];
+  assert.equal(findShore(from, [17, 10], {}, 'refillsWater'), undefined, 'boards are not water');
+  const pier = findShore(from, [18, 10], {}, 'fishable');
+  assert.deepEqual(pier.cell, [18, 10]);
+  assert.deepEqual(pier.path.at(-1), [17, 10]);
+  assert.equal(directionTo(pier.path.at(-1), pier.cell), 'right');
+  assert.deepEqual(findShore(from, [19, 0], {}, 'refillsWater').cell, [16, 0]);
+  for (const bank of pier.path) assert.notEqual(terrainAt(bank), 'river');
+  assert.equal(findShore([5, 6], [18, 10], {}, 'fishable', 'cabin'), undefined);
 });
 
 test('pointer coordinates invert rotation and CSS scaling before applying the camera', () => {

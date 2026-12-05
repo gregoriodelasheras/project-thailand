@@ -5,12 +5,12 @@ import { BAG_SLOTS, deposit, itemCount, newFarm, selectHotbar, sleep, useSelecte
 import { elapsedAtMinute } from '../src/farm-time.ts';
 import { advanceLine, castLine, reelLine } from '../src/fishing.ts';
 
-const water = [17, 8];
+const water = [18, 10];
 
 test('the cast charges once at a fishable tile and early reeling yields no catch', () => {
   const farm = selectHotbar(newFarm(), 3);
   assert.equal(useSelected(farm, [16, 8]).farm, farm);
-  assert.equal(useSelected(farm, [18, 6]).farm, farm);
+  assert.equal(useSelected(farm, [17, 10]).farm, farm);
   const tired = { ...farm, energy: 2 };
   assert.equal(useSelected(tired, water).farm, tired);
   const cast = useSelected(farm, water);

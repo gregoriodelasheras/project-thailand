@@ -26,7 +26,7 @@ test('the correct tool charges each hit and the last hit clears collision and st
     assert.equal(deposit(farm, item, 1), farm);
     farm = sleep(farm, 1);
     farm.inventory[0] = { item: 'hoe' };
-    assert.deepEqual(useSelected(farm, object.cell).farm.soil[object.cell.join(',')], { watered: false });
+    assert.equal(useSelected(farm, object.cell).farm, farm);
   }
 });
 
@@ -43,9 +43,12 @@ test('a full bag without a matching stack leaves the final strike and its cost u
 });
 
 test('the perimeter blocks travel with a single land opening and an exposed riverbank', () => {
-  for (const { cell } of perimeter) assert.equal(isBlocked(cell), true);
+  for (const { cell } of perimeter) {
+    assert.equal(isBlocked(cell), true);
+    assert.ok(cell[1] === -1 || cell[1] === 15);
+  }
   assert.equal(isBlocked(westExit.cell), false);
   assert.equal(isBlocked([-2, westExit.cell[1]]), true);
   assert.equal(terrainAt([17, 8]), 'river');
-  assert.equal(terrainAt([18, 6]), 'obstacle');
+  assert.equal(terrainAt([18, 6]), 'river');
 });

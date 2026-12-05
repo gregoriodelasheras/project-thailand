@@ -1,5 +1,5 @@
 import { BALANCE, FISH } from './balance.ts';
-import { obstacleAt, TERRAIN, terrainAt, type Cell, type Damage } from './map.ts';
+import { obstacleAt, TERRAIN, terrainAt, type Cell, type Damage, type MapId } from './map.ts';
 
 export const BAG_SLOTS = BALANCE.bagSlots;
 export const HOTBAR_SLOTS = BALANCE.hotbarSlots;
@@ -127,7 +127,8 @@ type Rejected = { ok: false; message: string };
 
 const reject = (message: string): Rejected => ({ ok: false, message });
 
-export function previewUse(farm: Farm, cell: Cell, index = farm.selectedSlot): PlannedUse | Rejected {
+export function previewUse(farm: Farm, cell: Cell, index = farm.selectedSlot, map: MapId = 'farm'): PlannedUse | Rejected {
+  if (map !== 'farm') return reject('Usa las herramientas en la granja.');
   const slot = farm.inventory[index];
   if (!slot) return reject('Selecciona un objeto en la barra rápida.');
 
@@ -137,7 +138,7 @@ export function previewUse(farm: Farm, cell: Cell, index = farm.selectedSlot): P
 
   switch (definition.kind) {
     case 'hoe':
-      if (!terrain.tillable) return reject('No se puede labrar esta casilla.');
+      if (!terrain.tillable) return reject('Solo puedes labrar en el campo.');
       if (soil) return reject('Esta casilla ya está labrada.');
       if (farm.energy < definition.energy) return reject('Energía insuficiente.');
       return { ok: true, effect: 'hoe', label: 'Labrar tierra', message: 'Tierra labrada.',
@@ -149,7 +150,7 @@ export function previewUse(farm: Farm, cell: Cell, index = farm.selectedSlot): P
         return { ok: true, effect: 'refill', label: 'Rellenar regadera', message: 'Regadera llena.',
           energy: 0, slot: { ...slot, water: definition.capacity } };
       }
-      if (!soil) return reject('Solo puedes regar tierra labrada.');
+      if (!terrain.tillable || !soil) return reject('Solo puedes regar tierra labrada.');
       if (isMature(soil)) return reject('Este cultivo ya se puede cosechar.');
       if (soil.watered) return reject('Esta casilla ya está regada.');
       if (slot.water < definition.waterCost) return reject('Regadera vacía. Rellénala en el río.');
@@ -158,7 +159,7 @@ export function previewUse(farm: Farm, cell: Cell, index = farm.selectedSlot): P
         soil: { ...soil, watered: true }, slot: { ...slot, water: slot.water - definition.waterCost } };
     }
     case 'seed':
-      if (!soil) return reject('Labra la tierra antes de sembrar.');
+      if (!terrain.tillable || !soil) return reject('Labra la tierra antes de sembrar.');
       if (soil.crop) return reject('Ya hay un cultivo en esta casilla.');
       if (!('count' in slot)) return reject('Selecciona una pila de semillas.');
       return { ok: true, effect: 'plant', label: 'Sembrar ' + CROPS[definition.crop].name,
@@ -195,8 +196,8 @@ export function previewUse(farm: Farm, cell: Cell, index = farm.selectedSlot): P
 
 type ActionResult = { farm: Farm; message: string; effect?: FarmEffect };
 
-export function useSelected(farm: Farm, cell: Cell, index = farm.selectedSlot): ActionResult {
-  const action = previewUse(farm, cell, index);
+export function useSelected(farm: Farm, cell: Cell, index = farm.selectedSlot, map: MapId = 'farm'): ActionResult {
+  const action = previewUse(farm, cell, index, map);
   if (!action.ok) return { farm, message: action.message };
 
   return {
@@ -212,10 +213,12 @@ export function useSelected(farm: Farm, cell: Cell, index = farm.selectedSlot): 
   };
 }
 
-export function harvest(farm: Farm, cell: Cell): ActionResult {
+export function harvest(farm: Farm, cell: Cell, map: MapId = 'farm'): ActionResult {
   const key = cellKey(cell);
   const soil = farm.soil[key];
-  if (!soil?.crop || !isMature(soil)) return { farm, message: 'Ponte frente a un cultivo maduro, la puerta o el baúl.' };
+  if (map !== 'farm' || !TERRAIN[terrainAt(cell, farm.damage)].tillable || !soil?.crop || !isMature(soil)) {
+    return { farm, message: 'Ponte frente a un cultivo maduro.' };
+  }
 
   const item = CROPS[soil.crop.kind].harvest;
   const existing = farm.inventory.findIndex((slot) => slot?.item === item);

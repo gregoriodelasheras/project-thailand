@@ -21,21 +21,21 @@ test('tapping obstacles equips an available tool from the full inventory without
 
 test('mature crops and other interactions take priority over the selected manual tool', () => {
   let farm = newFarm();
-  const cell = [6, 7];
+  const cell = [7, 9];
   assert.equal(resolvePoint(farm, cell).kind, 'confirm');
   assert.equal(farm.energy, MAX_ENERGY);
-  assert.equal(resolvePoint(farm, [5, 5]).kind, 'interact');
-  assert.equal(resolvePoint(farm, [8, 5]).kind, 'interact');
+  assert.equal(resolvePoint(farm, [6, 7]).kind, 'interact');
+  assert.equal(resolvePoint(farm, [5, 6]).kind, 'interact');
   farm = useSelected(farm, cell).farm;
   assert.equal(resolvePoint(selectHotbar(farm, 2), cell).kind, 'confirm');
-  farm.soil['6,7'] = { watered: false, crop: { kind: 'turnip', growth: 1 } };
+  farm.soil['7,9'] = { watered: false, crop: { kind: 'turnip', growth: 1 } };
   const water = resolvePoint(farm, cell);
   assert.equal(water.tool.item, 'watering-can');
   farm = useSelected(farm, cell, water.tool.slot).farm;
   assert.equal(farm.inventory[1].water, 5);
   assert.equal(farm.selectedSlot, 0);
   assert.equal(resolvePoint(farm, cell).kind, 'walk');
-  farm.soil['6,7'].crop.growth = 2;
+  farm.soil['7,9'].crop.growth = 2;
   assert.equal(resolvePoint(farm, cell).kind, 'interact');
 });
 
@@ -47,4 +47,14 @@ test('water only uses the manually selected can or rod', () => {
     assert.deepEqual(resolvePoint(selectHotbar(farm, slot), water),
       { kind: 'shore', cell: water, tool: { slot, item } });
   }
+});
+
+
+test('the cabin doorway and bed take precedence only within their respective maps', () => {
+  const farm = newFarm();
+  assert.equal(resolvePoint(farm, [5, 7], 'cabin').kind, 'interact');
+  assert.equal(resolvePoint(farm, [5, 7]).kind, 'walk');
+  assert.equal(resolvePoint(farm, [1, 2], 'cabin').kind, 'interact');
+  assert.equal(resolvePoint(farm, [1, 2]).kind, 'walk');
+  assert.equal(resolvePoint(farm, [5, 3], 'cabin').kind, 'walk');
 });
