@@ -16,34 +16,16 @@
           <img src="/src/assets/welcome-logo.png" alt="Suruyin Moon" width="240" height="128" />
         </h1>
         <button id="start" class="welcome-button" type="button" disabled>Jugar</button>
+        <p id="launch-status" role="status" hidden></p>
       </section>
 
       <div id="game-stage" class="game-stage" hidden inert>
         <div id="game" class="game" tabindex="0" aria-label="Mapa de la granja" aria-describedby="game-goal"></div>
         <div id="game-interface" class="game-interface">
           <header class="hud">
-            <h1 class="wordmark">Suruyin Moon</h1>
-            <dl class="stats" aria-label="Estado de la partida">
-              <div>
-                <dt id="farm-clock">06:00</dt>
-                <dd id="farm-date">Primavera · Día 1 · Año 1</dd>
-              </div>
-              <div>
-                <dt>Semillas</dt>
-                <dd id="seeds">6</dd>
-              </div>
-              <div>
-                <dt>Monedas</dt>
-                <dd id="coins">0</dd>
-              </div>
-            </dl>
-            <div class="view-actions" role="group" aria-label="Opciones del juego">
-              <button id="fullscreen" class="icon-button" type="button" aria-label="Pantalla completa" title="Pantalla completa" hidden>
-                <span class="fullscreen-icon" aria-hidden="true"></span>
-              </button>
-              <button id="reset" class="icon-button" type="button" aria-label="Reiniciar demo" title="Reiniciar demo">
-                <span class="reset-icon" aria-hidden="true">↻</span>
-              </button>
+            <div class="stats" role="group" aria-label="Estado de la partida">
+              <p id="farm-date">Primavera · Día 1 · Año 1</p>
+              <p class="farm-totals"><time id="farm-clock">06:00</time><span><strong id="coins">0</strong> monedas</span></p>
             </div>
             <div class="resource-bars" role="group" aria-label="Recursos">
               <label class="resource"><span>Energía <strong id="energy-value"></strong></span>
@@ -53,15 +35,18 @@
                 <meter id="water" min="0" aria-label="Agua"></meter>
               </label>
             </div>
-            <p id="prompt" class="prompt">Equipa una herramienta para empezar.</p>
-            <p id="save-status" class="prompt save-status" role="status" hidden></p>
+            <p id="save-status" class="save-status" role="status" hidden></p>
           </header>
 
-          <p id="game-goal" class="sr-only">Cultiva, pesca y vende en el baúl junto a la casa. START abre la mochila y las estadísticas.</p>
-          <p class="key-guide"><span><kbd>WASD</kbd> o <kbd>↑↓←→</kbd> Moverse</span><span><kbd>X</kbd> Cambiar · <kbd>Y</kbd> Usar</span><span><kbd>Espacio</kbd> Interactuar · <kbd>I</kbd> Menú</span></p>
+          <button id="inventory-toggle" class="menu-toggle" type="button" aria-label="Abrir menú"
+            aria-controls="farm-dialog" aria-expanded="false">
+            <span aria-hidden="true"></span>
+          </button>
+
+          <p id="game-goal" class="sr-only">Toca el mapa para caminar o interactuar. Usa la barra rápida para elegir una herramienta.</p>
           <div class="hotbar">
             <div id="hotbar-slots" class="hotbar-slots" role="group" aria-label="Barra rápida"></div>
-            <span id="hotbar-selection" class="hotbar-selection"></span>
+            <div id="automatic-tool" class="automatic-tool" hidden><img alt="" width="28" height="28"></div>
           </div>
         </div>
         <p id="feedback" class="sr-only" role="status"></p>
@@ -97,29 +82,15 @@
             </div>
             <p id="reset-details" class="menu-description" hidden>La nueva partida reemplazará el último amanecer guardado.</p>
             <div class="menu-actions" role="group" aria-label="Acciones del menú">
-              <button id="menu-close" class="menu-button" type="button"><kbd>B</kbd> Cerrar</button>
-              <button id="sell-unit" class="menu-button" type="button" hidden><kbd>←</kbd> Una unidad</button>
-              <button id="sell-stack" class="menu-button" type="button" hidden><kbd>→</kbd> Pila completa</button>
+              <button id="menu-close" class="menu-button" type="button">Cerrar</button>
+              <button id="menu-reset" class="menu-button" type="button" hidden>Reiniciar partida</button>
+              <button id="sell-unit" class="menu-button" type="button" hidden>Una unidad</button>
+              <button id="sell-stack" class="menu-button" type="button" hidden>Pila completa</button>
               <button id="menu-confirm" class="menu-button primary-button" type="button" hidden></button>
             </div>
           </div>
         </div>
 
-        <div id="touch-controls" class="touch-controls" role="group" aria-label="Controles del juego">
-          <div class="d-pad" role="group" aria-label="Moverse">
-            <button type="button" data-direction="up" aria-label="Arriba"><span aria-hidden="true"></span></button>
-            <button type="button" data-direction="left" aria-label="Izquierda"><span aria-hidden="true"></span></button>
-            <button type="button" data-direction="down" aria-label="Abajo"><span aria-hidden="true"></span></button>
-            <button type="button" data-direction="right" aria-label="Derecha"><span aria-hidden="true"></span></button>
-          </div>
-          <button id="inventory-toggle" class="start-button" data-command="start" type="button" aria-label="START, menú de mochila y estadísticas" aria-controls="farm-dialog" aria-expanded="false">START</button>
-          <div class="face-buttons" role="group" aria-label="Botones de acción">
-            <button type="button" data-command="x" aria-label="X, cambiar objeto o sección del menú">X</button>
-            <button type="button" data-command="a" aria-label="A, interactuar o confirmar">A</button>
-            <button type="button" data-command="b" aria-label="B, cerrar o recoger el sedal">B</button>
-            <button type="button" data-command="y" aria-label="Y, usar objeto">Y</button>
-          </div>
-        </div>
       </div>
     </main>
     <script type="module" src="/src/main.ts"></script>

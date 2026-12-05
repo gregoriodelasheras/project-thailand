@@ -6,14 +6,12 @@ Demo de granja de Project Thailand. Cultiva nabos, recoge madera y piedra, y pes
 
 ## Controles
 
-- Pulsa «Jugar» en la pantalla de bienvenida para abrir la granja.
-- **Teclado** — WASD o flechas para moverse y navegar. X cambia el objeto de la barra rápida e Y lo usa. Espacio recoge la cosecha, interactúa o confirma. I abre el menú Start y Esc cierra el menú. También puedes seleccionar con 1–4, clic o rueda.
-- **Pantalla táctil** — Al tocar «Jugar», sostén el teléfono de lado. Usa la cruceta para moverte, X para cambiar de objeto, Y para usarlo y A para interactuar o confirmar. START abre el menú y B cierra el menú. Puedes tocar directamente la barra rápida.
-- En el menú Start, X alterna entre Mochila y Estadísticas. También puedes tocar o hacer clic en las pestañas.
-- La barra rápida muestra los cuatro primeros espacios de la mochila de doce. Usa «Mover» y confirma en el destino para intercambiar dos espacios.
-- En el baúl, arriba y abajo eligen el producto. Izquierda y derecha alternan entre una unidad y la pila completa. También puedes tocar las opciones de cantidad.
+- **Pantalla táctil o ratón** — Toca el mapa o haz clic para caminar e interactuar. Mantén pulsado para seguir el puntero. Toca árboles, piedras y cultivos para que la protagonista se acerque y use la herramienta apropiada. Para labrar, sembrar o regar tierra vacía, selecciona la herramienta en la barra rápida y toca dos veces la misma casilla.
+- **Teclado** — WASD o flechas para moverse. X cambia el objeto de la barra rápida e Y lo usa. Espacio recoge la cosecha, interactúa o confirma. I abre el menú y Esc lo cierra. También puedes seleccionar con 1–4, clic o rueda.
+- El icono de menú abre la mochila y las estadísticas. Usa «Mover» y confirma el destino para intercambiar objetos. En el baúl puedes elegir cantidad mediante los botones o con izquierda y derecha, y confirmar con Espacio.
+- Equipa manualmente la regadera o la caña y toca el agua para buscar un acceso a la orilla. Durante la pesca, toca el escenario o pulsa Y cuando pique el pez.
 - La jornada va de 06:00 a 02:00 y dura unos 14 minutos reales de juego. Los menús pausan el reloj. Si llegas a las 02:00, la protagonista se duerme y regresa a casa después de confirmar las ventas.
-- El navegador guarda la partida al empezar el día 1 y al confirmar cada resumen nocturno. Al recargar vuelves al último amanecer. «Reiniciar demo» pide confirmación antes de reemplazar el guardado.
+- El navegador guarda la partida al empezar el día 1 y al confirmar cada resumen nocturno. Al recargar vuelves al último amanecer. Puedes reiniciar la partida desde Estadísticas con confirmación.
 
 ## Prueba manual
 

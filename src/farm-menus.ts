@@ -11,7 +11,9 @@ type MenuActions = {
   ship: (item: Stack['item'], quantity: number) => void;
   select: (index: number) => void;
   move: (from: number, to: number) => void;
+  requestReset: () => void;
   reset: () => void;
+  sleep: () => void;
   wakeUp: () => void;
 };
 
@@ -40,6 +42,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   const nightTotal = dialog.querySelector<HTMLElement>('#night-total')!;
   const resetDetails = dialog.querySelector<HTMLElement>('#reset-details')!;
   const bagHelp = dialog.querySelector<HTMLElement>('#bag-help')!;
+  const resetButton = dialog.querySelector<HTMLButtonElement>('#menu-reset')!;
   const closeButton = dialog.querySelector<HTMLButtonElement>('#menu-close')!;
   const confirmButton = dialog.querySelector<HTMLButtonElement>('#menu-confirm')!;
 
@@ -164,6 +167,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     const shipping = menu === 'shipping';
     const night = menu === 'night';
     const reset = menu === 'reset';
+    const sleep = menu === 'sleep';
     const inventory = menu === 'inventory';
     const stats = menu === 'stats';
     if (!changed && inventory && markedSlot === undefined && farm.selectedSlot !== previousEquipped) {
@@ -174,7 +178,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
       wholeStack = false;
     }
     dialog.dataset.menu = menu;
-    grid.hidden = night || reset || stats;
+    grid.hidden = night || reset || stats || sleep;
     startTabs.hidden = !inventory && !stats;
     bagTab.setAttribute('aria-pressed', String(inventory));
     statsTab.setAttribute('aria-pressed', String(stats));
@@ -187,12 +191,17 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     nightDetails.hidden = !night;
     resetDetails.hidden = !reset;
     closeButton.hidden = night;
+    closeButton.textContent = sleep ? 'Seguir jugando' : 'Cerrar';
+    resetButton.hidden = !stats;
     unitButton.hidden = stackButton.hidden = !shipping;
     confirmButton.hidden = stats;
     confirmButton.disabled = false;
 
     if (night) {
       renderNight(current);
+    } else if (sleep) {
+      title.textContent = '¿Dormir?';
+      confirmButton.textContent = 'Dormir';
     } else if (reset) {
       title.textContent = 'Reiniciar partida';
       confirmButton.textContent = 'Reiniciar';
@@ -238,6 +247,8 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   function confirm(): void {
     if (menu === 'night') {
       actions.wakeUp();
+    } else if (menu === 'sleep') {
+      actions.sleep();
     } else if (menu === 'reset') {
       actions.reset();
     } else if (menu === 'shipping') {
@@ -275,7 +286,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
 
   function navigate(direction: Direction): boolean {
     if (menu === 'world') return false;
-    if (menu === 'night' || menu === 'reset' || menu === 'stats' || !farm) return true;
+    if (menu === 'night' || menu === 'reset' || menu === 'stats' || menu === 'sleep' || !farm) return true;
 
     let next = selectedSlot;
     if (menu === 'shipping') {
@@ -308,6 +319,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   statsTab.addEventListener('click', () => actions.changeTab('stats'));
   unitButton.addEventListener('click', () => setQuantity(false));
   stackButton.addEventListener('click', () => setQuantity(true));
+  resetButton.addEventListener('click', actions.requestReset);
   closeButton.addEventListener('click', actions.close);
   confirmButton.addEventListener('click', confirm);
 

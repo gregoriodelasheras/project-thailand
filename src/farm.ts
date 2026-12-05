@@ -127,8 +127,8 @@ type Rejected = { ok: false; message: string };
 
 const reject = (message: string): Rejected => ({ ok: false, message });
 
-export function previewUse(farm: Farm, cell: Cell): PlannedUse | Rejected {
-  const slot = farm.inventory[farm.selectedSlot];
+export function previewUse(farm: Farm, cell: Cell, index = farm.selectedSlot): PlannedUse | Rejected {
+  const slot = farm.inventory[index];
   if (!slot) return reject('Selecciona un objeto en la barra rápida.');
 
   const terrain = TERRAIN[terrainAt(cell, farm.damage)];
@@ -195,15 +195,15 @@ export function previewUse(farm: Farm, cell: Cell): PlannedUse | Rejected {
 
 type ActionResult = { farm: Farm; message: string; effect?: FarmEffect };
 
-export function useSelected(farm: Farm, cell: Cell): ActionResult {
-  const action = previewUse(farm, cell);
+export function useSelected(farm: Farm, cell: Cell, index = farm.selectedSlot): ActionResult {
+  const action = previewUse(farm, cell, index);
   if (!action.ok) return { farm, message: action.message };
 
   return {
     farm: {
       ...farm,
       energy: farm.energy - action.energy,
-      inventory: action.inventory ?? (action.slot === undefined ? farm.inventory : replaceSlot(farm, farm.selectedSlot, action.slot)),
+      inventory: action.inventory ?? (action.slot === undefined ? farm.inventory : replaceSlot(farm, index, action.slot)),
       damage: action.damage ?? farm.damage,
       soil: action.soil ? { ...farm.soil, [cellKey(cell)]: action.soil } : farm.soil,
     },

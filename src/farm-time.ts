@@ -38,10 +38,13 @@ export class FarmClock {
 
   get minute(): number { return farmMinute(this.elapsed); }
 
+  elapsedAt(now: number): number {
+    const delta = this.previous === undefined ? 0 : Math.max(0, now - this.previous);
+    return Math.min(BALANCE.dayDurationMs, this.elapsed + delta);
+  }
+
   update(now: number): void {
-    if (this.previous !== undefined) {
-      this.elapsed = Math.min(BALANCE.dayDurationMs, this.elapsed + Math.max(0, now - this.previous));
-    }
+    this.elapsed = this.elapsedAt(now);
     this.previous = now;
   }
 
