@@ -1,24 +1,31 @@
-import { TERRAIN, terrainAt, type Cell } from './map.ts';
+import { BALANCE, FISH } from './balance.ts';
+import { obstacleAt, TERRAIN, terrainAt, type Cell, type Damage } from './map.ts';
 
-export const BAG_SLOTS = 8;
-export const HOTBAR_SLOTS = 4;
-export const MAX_ENERGY = 100;
+export const BAG_SLOTS = BALANCE.bagSlots;
+export const HOTBAR_SLOTS = BALANCE.hotbarSlots;
+export const MAX_ENERGY = BALANCE.maxEnergy;
 
 export const ITEMS = {
-  hoe: { name: 'Azadón', kind: 'hoe', energy: 4, price: 0 },
-  'watering-can': { name: 'Regadera', kind: 'watering-can', energy: 2, capacity: 6, waterCost: 1, price: 0 },
+  hoe: { name: 'Azadón', kind: 'hoe', energy: BALANCE.hoeEnergy, price: 0 },
+  'watering-can': { name: 'Regadera', kind: 'watering-can', energy: BALANCE.wateringEnergy, capacity: BALANCE.wateringCapacity, waterCost: BALANCE.waterCost, price: 0 },
   'turnip-seed': { name: 'Semillas de nabo', kind: 'seed', crop: 'turnip', price: 0 },
-  turnip: { name: 'Nabos', kind: 'produce', price: 10 },
+  turnip: { name: 'Nabos', kind: 'produce', price: BALANCE.turnipPrice },
+  hammer: { name: 'Martillo', kind: 'hammer', price: 0 },
+  axe: { name: 'Hacha', kind: 'axe', price: 0 },
+  rod: { name: 'Caña de pescar', kind: 'rod', price: 0 },
+  wood: { name: 'Madera', kind: 'material', price: 0 },
+  stone: { name: 'Piedra', kind: 'material', price: 0 },
+  ...FISH,
 } as const;
 
 export const CROPS = {
-  turnip: { name: 'nabo', wateredNights: 2, harvest: 'turnip' },
+  turnip: { name: 'nabo', wateredNights: BALANCE.turnipNights, harvest: 'turnip' },
 } as const;
 
 export type ItemId = keyof typeof ITEMS;
 type IdOfKind<T> = { [I in ItemId]: (typeof ITEMS)[I]['kind'] extends T ? I : never }[ItemId];
-export type Stack = { item: IdOfKind<'seed' | 'produce'>; count: number };
-export type InventoryItem = Stack | { item: IdOfKind<'hoe'> } | { item: IdOfKind<'watering-can'>; water: number };
+export type Stack = { item: IdOfKind<'seed' | 'produce' | 'material' | 'fish'>; count: number };
+export type InventoryItem = Stack | { item: IdOfKind<'hoe' | 'hammer' | 'axe' | 'rod'> } | { item: IdOfKind<'watering-can'>; water: number };
 export type CropId = keyof typeof CROPS;
 export type Soil = { watered: boolean; crop?: { kind: CropId; growth: number } };
 export type Farm = {
@@ -29,14 +36,19 @@ export type Farm = {
   inventory: (InventoryItem | null)[];
   deposits: Stack[];
   soil: Partial<Record<string, Soil>>;
+  damage: Damage;
+  playerName?: string;
 };
 
 export function newFarm(): Farm {
   const inventory = Array<InventoryItem | null>(BAG_SLOTS).fill(null);
   inventory[0] = { item: 'hoe' };
   inventory[1] = { item: 'watering-can', water: ITEMS['watering-can'].capacity };
-  inventory[2] = { item: 'turnip-seed', count: 6 };
-  return { day: 1, coins: 0, energy: MAX_ENERGY, selectedSlot: 0, inventory, deposits: [], soil: {} };
+  inventory[2] = { item: 'turnip-seed', count: BALANCE.starterSeeds };
+  inventory[3] = { item: 'rod' };
+  inventory[4] = { item: 'hammer' };
+  inventory[5] = { item: 'axe' };
+  return { day: 1, coins: 0, energy: MAX_ENERGY, selectedSlot: 0, inventory, deposits: [], soil: {}, damage: {} };
 }
 
 export function cellKey([column, row]: Cell): string {
@@ -56,6 +68,13 @@ function replaceSlot(farm: Farm, index: number, slot: InventoryItem | null): Far
   const inventory = farm.inventory.slice();
   inventory[index] = slot;
   return inventory;
+}
+
+export function addStack(farm: Farm, item: Stack['item'], count: number): Farm['inventory'] | undefined {
+  const existing = farm.inventory.findIndex((slot) => slot?.item === item);
+  const index = existing >= 0 ? existing : farm.inventory.indexOf(null);
+  if (index < 0) return;
+  return replaceSlot(farm, index, { item, count: itemCount(farm, item) + count });
 }
 
 function selectSlot(farm: Farm, index: number): Farm {
@@ -92,7 +111,7 @@ export function isMature(soil: Soil | undefined): boolean {
   return !!soil?.crop && soil.crop.growth >= CROPS[soil.crop.kind].wateredNights;
 }
 
-export type FarmEffect = 'hoe' | 'water' | 'refill' | 'plant' | 'harvest';
+export type FarmEffect = 'hoe' | 'water' | 'refill' | 'plant' | 'harvest' | 'hammer' | 'axe' | 'cast';
 type PlannedUse = {
   ok: true;
   effect: Exclude<FarmEffect, 'harvest'>;
@@ -101,6 +120,8 @@ type PlannedUse = {
   energy: number;
   soil?: Soil;
   slot?: InventoryItem | null;
+  inventory?: Farm['inventory'];
+  damage?: Damage;
 };
 type Rejected = { ok: false; message: string };
 
@@ -110,7 +131,7 @@ export function previewUse(farm: Farm, cell: Cell): PlannedUse | Rejected {
   const slot = farm.inventory[farm.selectedSlot];
   if (!slot) return reject('Selecciona un objeto en la barra rápida.');
 
-  const terrain = TERRAIN[terrainAt(cell)];
+  const terrain = TERRAIN[terrainAt(cell, farm.damage)];
   const soil = farm.soil[cellKey(cell)];
   const definition = ITEMS[slot.item];
 
@@ -143,6 +164,30 @@ export function previewUse(farm: Farm, cell: Cell): PlannedUse | Rejected {
       return { ok: true, effect: 'plant', label: 'Sembrar ' + CROPS[definition.crop].name,
         message: 'Semilla sembrada.', energy: 0, soil: { ...soil, crop: { kind: definition.crop, growth: 0 } },
         slot: slot.count > 1 ? { ...slot, count: slot.count - 1 } : null };
+    case 'hammer':
+    case 'axe': {
+      const object = obstacleAt(cell, farm.damage);
+      if (!object) return reject('Apunta a un objeto que puedas retirar.');
+      const balance = BALANCE.obstacles[object.kind];
+      if (balance.tool !== definition.kind) return reject(balance.tool === 'axe' ? 'Necesitas el hacha.' : 'Necesitas el martillo.');
+      if (farm.energy < balance.energy) return reject('Energía insuficiente.');
+      const strikes = (farm.damage[object.id] ?? 0) + 1;
+      const finished = strikes === balance.hits;
+      const inventory = finished ? addStack(farm, balance.item, balance.count) : undefined;
+      if (finished && !inventory) return reject('Mochila llena. El objeto sigue en su sitio.');
+      const material = balance.item === 'wood' ? 'madera' : 'piedra';
+      return { ok: true, effect: balance.tool, label: balance.tool === 'axe' ? 'Cortar' : 'Romper',
+        message: finished ? '+' + balance.count + ' de ' + material + '.' : 'Golpes restantes: ' + (balance.hits - strikes) + '.',
+        energy: balance.energy, inventory, damage: { ...farm.damage, [object.id]: strikes } };
+    }
+    case 'rod':
+      if (!terrain.fishable) return reject('Ponte frente al agua para pescar.');
+      if (farm.energy < BALANCE.fishing.energy) return reject('Energía insuficiente.');
+      return { ok: true, effect: 'cast', label: 'Lanzar el sedal', message: 'Sedal lanzado. Espera la picada.',
+        energy: BALANCE.fishing.energy };
+    case 'material':
+      return reject('Material reservado para construcción.');
+    case 'fish':
     case 'produce':
       return reject('Deposita los productos en el baúl de ventas.');
   }
@@ -158,7 +203,8 @@ export function useSelected(farm: Farm, cell: Cell): ActionResult {
     farm: {
       ...farm,
       energy: farm.energy - action.energy,
-      inventory: action.slot === undefined ? farm.inventory : replaceSlot(farm, farm.selectedSlot, action.slot),
+      inventory: action.inventory ?? (action.slot === undefined ? farm.inventory : replaceSlot(farm, farm.selectedSlot, action.slot)),
+      damage: action.damage ?? farm.damage,
       soil: action.soil ? { ...farm.soil, [cellKey(cell)]: action.soil } : farm.soil,
     },
     message: action.message,

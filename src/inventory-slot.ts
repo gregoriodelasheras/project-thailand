@@ -1,15 +1,5 @@
-import { ITEMS, type InventoryItem, type ItemId } from './farm';
-import hoeUrl from './assets/hoe.png';
-import canUrl from './assets/watering-can.png';
-import seedsUrl from './assets/turnip-seed.png';
-import turnipUrl from './assets/turnip.png';
-
-const icons: Record<ItemId, string> = {
-  hoe: hoeUrl,
-  'watering-can': canUrl,
-  'turnip-seed': seedsUrl,
-  turnip: turnipUrl,
-};
+import { ITEMS, type InventoryItem } from './farm';
+import { itemArt } from './item-art';
 
 export function createInventorySlot(index: number, hotbar = false) {
   const button = document.createElement('button');
@@ -37,7 +27,7 @@ export function createInventorySlot(index: number, hotbar = false) {
     button.setAttribute('aria-label', (hotbar ? 'Barra rápida ' : 'Espacio ') + (index + 1) + ': ' + description);
     button.title = description;
     image.hidden = !item;
-    if (item) image.src = icons[item.item];
+    if (item) image.src = itemArt[item.item];
     name.textContent = label;
     quantity.textContent = count === undefined ? '' : String(count);
     quantity.hidden = count === undefined;

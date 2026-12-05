@@ -1,3 +1,5 @@
+import { BALANCE } from './balance.ts';
+
 export const TILE_SIZE = 16;
 export const MAP_WIDTH = 20;
 export const MAP_HEIGHT = 15;
@@ -16,6 +18,8 @@ export enum Tile {
 
 export const spawn: Cell = [5, 7];
 export const door: Cell = [5, 5];
+export const doorstep: Cell = [5, 6];
+export const westExit = { cell: [-1, Math.floor(MAP_HEIGHT / 2)] as Cell, direction: 'left', target: 'town' } as const;
 export const chest: Cell = [8, 5];
 export const waterStarts = [16, 16, 17, 17, 17, 18, 18, 17, 17, 16, 16, 17, 17, 16, 16];
 
@@ -35,17 +39,11 @@ export const trees: { cell: Cell; kind: 'oak' | 'pine' }[] = [
 
 export const decorations: { cell: Cell; tile: Tile; solid?: boolean }[] = [
   { cell: [1, 5], tile: Tile.Shrub, solid: true },
-  { cell: [2, 5], tile: Tile.Shrub, solid: true },
   { cell: [9, 3], tile: Tile.Flowers },
-  { cell: [14, 4], tile: Tile.Stone, solid: true },
   { cell: [17, 6], tile: Tile.Reeds },
   { cell: [15, 9], tile: Tile.Reeds },
-  { cell: [1, 12], tile: Tile.Shrub, solid: true },
   { cell: [3, 13], tile: Tile.Flowers },
-  { cell: [6, 11], tile: Tile.Stone, solid: true },
-  { cell: [6, 13], tile: Tile.Shrub, solid: true },
   { cell: [11, 13], tile: Tile.Flowers },
-  { cell: [13, 13], tile: Tile.Shrub, solid: true },
 ];
 
 export const fences: { cell: Cell; tile: Tile }[] = [
@@ -65,6 +63,49 @@ export const fences: { cell: Cell; tile: Tile }[] = [
   { cell: [13, 12], tile: Tile.FencePost },
 ];
 
+export type ObstacleKind = keyof typeof BALANCE.obstacles;
+export type Obstacle = { id: string; cell: Cell; kind: ObstacleKind; art: 'oak' | 'pine' | Exclude<ObstacleKind, 'tree'> };
+export type Damage = Partial<Record<string, number>>;
+
+const otherObstacles: Omit<Obstacle, 'id'>[] = [
+  { cell: [2, 5], kind: 'branch', art: 'branch' },
+  { cell: [13, 13], kind: 'branch', art: 'branch' },
+  { cell: [1, 12], kind: 'log', art: 'log' },
+  { cell: [6, 13], kind: 'log', art: 'log' },
+  { cell: [14, 4], kind: 'small-rock', art: 'small-rock' },
+  { cell: [6, 11], kind: 'large-rock', art: 'large-rock' },
+];
+
+export const obstacles: Obstacle[] = [
+  ...trees.map(({ cell, kind }): Omit<Obstacle, 'id'> => ({ cell, kind: 'tree', art: kind })),
+  ...otherObstacles,
+].map((entry) => ({ ...entry, id: entry.kind + '@' + entry.cell.join(',') }));
+
+export function obstacleAt(cell: Cell, damage: Damage): Obstacle | undefined {
+  const object = obstacles.find((entry) => sameCell(entry.cell, cell));
+  return object && (damage[object.id] ?? 0) < BALANCE.obstacles[object.kind].hits ? object : undefined;
+}
+
+type Rail = { cell: Cell; art: 'horizontal' | 'vertical' | 'post' };
+export const perimeter: Rail[] = [];
+for (const row of [-1, MAP_HEIGHT]) {
+  const bank = waterStarts[row === -1 ? 0 : MAP_HEIGHT - 1];
+  for (let column = -1; column <= bank; column++) {
+    perimeter.push({ cell: [column, row], art: column === -1 || column === bank ? 'post' : 'horizontal' });
+  }
+}
+for (let row = 0; row < MAP_HEIGHT; row++) {
+  if (row !== westExit.cell[1]) {
+    perimeter.push({ cell: [-1, row], art: Math.abs(row - westExit.cell[1]) === 1 ? 'post' : 'vertical' });
+  }
+  // Leave a stretch of riverbank beside the main path for fishing and refills.
+  if (row < 7 || row > 10) {
+    const bank = waterStarts[row];
+    const post = row === 6 || row === 11 || (row > 0 && bank !== waterStarts[row - 1]);
+    perimeter.push({ cell: [bank, row], art: post ? 'post' : 'vertical' });
+  }
+}
+
 export function sameCell([column, row]: Cell, [otherColumn, otherRow]: Cell): boolean {
   return column === otherColumn && row === otherRow;
 }
@@ -72,17 +113,20 @@ export function sameCell([column, row]: Cell, [otherColumn, otherRow]: Cell): bo
 export type TerrainKind = 'grass' | 'path' | 'decoration' | 'obstacle' | 'river' | 'outside';
 
 function pathTile([column, row]: Cell): Tile | undefined {
+  if (row === westExit.cell[1] && column < 0) return Tile.PathHorizontal;
   if (column === 5 && row >= 6 && row <= 10) return row === 8 ? Tile.Path : Tile.PathVertical;
   if (row === 8 && column >= 6 && column <= 14) return column === 14 ? Tile.PathFoot : Tile.PathHorizontal;
   if (row === 6 && column === 6) return Tile.PathEdge;
 }
 
-export function terrainAt(cell: Cell): TerrainKind {
+export function terrainAt(cell: Cell, damage: Damage = {}): TerrainKind {
+  if (sameCell(cell, westExit.cell)) return 'path';
+  if (perimeter.some((rail) => sameCell(cell, rail.cell))) return 'obstacle';
   const [column, row] = cell;
   if (row < 0 || row >= MAP_HEIGHT || column < 0 || column >= MAP_WIDTH) return 'outside';
   if (column >= waterStarts[row]) return 'river';
   if (column >= house[0] && column < house[0] + 5 && row >= house[1] && row < house[1] + 4) return 'obstacle';
-  if (sameCell(cell, chest) || trees.some((tree) => sameCell(cell, tree.cell)) ||
+  if (sameCell(cell, chest) || obstacleAt(cell, damage) ||
       fences.some((fence) => sameCell(cell, fence.cell))) return 'obstacle';
   const prop = decorations.find((entry) => sameCell(cell, entry.cell));
   if (prop) return prop.solid ? 'obstacle' : 'decoration';
@@ -90,16 +134,16 @@ export function terrainAt(cell: Cell): TerrainKind {
 }
 
 export const TERRAIN = {
-  grass: { walkable: true, tillable: true, refillsWater: false },
-  path: { walkable: true, tillable: false, refillsWater: false },
-  decoration: { walkable: true, tillable: false, refillsWater: false },
-  obstacle: { walkable: false, tillable: false, refillsWater: false },
-  river: { walkable: false, tillable: false, refillsWater: true },
-  outside: { walkable: false, tillable: false, refillsWater: false },
-} satisfies Record<TerrainKind, { walkable: boolean; tillable: boolean; refillsWater: boolean }>;
+  grass: { walkable: true, tillable: true, refillsWater: false, fishable: false },
+  path: { walkable: true, tillable: false, refillsWater: false, fishable: false },
+  decoration: { walkable: true, tillable: false, refillsWater: false, fishable: false },
+  obstacle: { walkable: false, tillable: false, refillsWater: false, fishable: false },
+  river: { walkable: false, tillable: false, refillsWater: true, fishable: true },
+  outside: { walkable: false, tillable: false, refillsWater: false, fishable: false },
+} satisfies Record<TerrainKind, { walkable: boolean; tillable: boolean; refillsWater: boolean; fishable: boolean }>;
 
-export function isBlocked(cell: Cell): boolean {
-  return !TERRAIN[terrainAt(cell)].walkable;
+export function isBlocked(cell: Cell, damage?: Damage): boolean {
+  return !TERRAIN[terrainAt(cell, damage)].walkable;
 }
 
 export function groundTile(column: number, row: number): Tile {

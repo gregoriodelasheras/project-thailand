@@ -1,11 +1,13 @@
 import type { Command, Direction } from './controls';
-import { BAG_SLOTS, HOTBAR_SLOTS, ITEMS, isSellable, salesTotal, type Farm, type Stack } from './farm';
+import { calendarDate } from './farm-time';
+import { BAG_SLOTS, HOTBAR_SLOTS, ITEMS, MAX_ENERGY, isSellable, itemCount, salesTotal, type Farm, type Stack } from './farm';
 import { createInventorySlot } from './inventory-slot';
 import type { FarmMenu } from './farm-scene';
 
 type MenuActions = {
   toggleInventory: () => void;
   close: () => void;
+  changeTab: (menu: 'inventory' | 'stats') => void;
   ship: (item: Stack['item'], quantity: number) => void;
   select: (index: number) => void;
   move: (from: number, to: number) => void;
@@ -21,6 +23,11 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   const title = dialog.querySelector<HTMLElement>('#menu-title')!;
   const panel = dialog.querySelector<HTMLDivElement>('.dialog-panel')!;
   const capacity = dialog.querySelector<HTMLElement>('#bag-capacity')!;
+  const startTabs = dialog.querySelector<HTMLElement>('#start-tabs')!;
+  const bagTab = dialog.querySelector<HTMLButtonElement>('#bag-tab')!;
+  const statsTab = dialog.querySelector<HTMLButtonElement>('#stats-tab')!;
+  const playerStats = dialog.querySelector<HTMLDListElement>('#player-stats')!;
+  const forcedSleep = dialog.querySelector<HTMLElement>('#forced-sleep')!;
   const grid = dialog.querySelector<HTMLDivElement>('#slot-grid')!;
   const saleDetails = dialog.querySelector<HTMLDivElement>('#sale-details')!;
   const saleSelection = dialog.querySelector<HTMLElement>('#sale-selection')!;
@@ -95,8 +102,32 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     confirmButton.textContent = 'Depositar ' + quantity + ' · ' + coins(quantity * unitPrice);
   }
 
+  function renderStats(current: Farm): void {
+    const date = calendarDate(current.day);
+    const entries = [
+      ['Monedas', current.coins],
+      ['Energía', current.energy + '/' + MAX_ENERGY],
+      ['Madera', itemCount(current, 'wood')],
+      ['Piedra', itemCount(current, 'stone')],
+      ['Estación', date.season],
+      ['Día de la estación', date.day],
+      ['Año', date.year],
+    ];
+    if (current.playerName?.trim()) entries.unshift(['Nombre', current.playerName.trim()]);
+    const rows = entries.map(([label, value]) => {
+      const row = document.createElement('div');
+      const term = document.createElement('dt');
+      const description = document.createElement('dd');
+      term.textContent = String(label);
+      description.textContent = String(value);
+      row.append(term, description);
+      return row;
+    });
+    playerStats.replaceChildren(...rows);
+  }
+
   function renderNight(current: Farm): void {
-    title.textContent = 'Ventas del día ' + current.day;
+    title.textContent = 'Ventas del día ' + calendarDate(current.day).day;
     nightEmpty.hidden = current.deposits.length > 0;
     nightSales.hidden = current.deposits.length === 0;
     const rows = current.deposits.map(({ item, count }) => {
@@ -116,7 +147,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     confirmButton.textContent = 'Continuar';
   }
 
-  function update(current: Farm, nextMenu: FarmMenu): void {
+  function update(current: Farm, nextMenu: FarmMenu, wasForced: boolean): void {
     const changed = menu !== nextMenu;
     const previousEquipped = farm?.selectedSlot;
     farm = current;
@@ -134,6 +165,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     const night = menu === 'night';
     const reset = menu === 'reset';
     const inventory = menu === 'inventory';
+    const stats = menu === 'stats';
     if (!changed && inventory && markedSlot === undefined && farm.selectedSlot !== previousEquipped) {
       selectedSlot = farm.selectedSlot;
     }
@@ -142,7 +174,12 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
       wholeStack = false;
     }
     dialog.dataset.menu = menu;
-    grid.hidden = night || reset;
+    grid.hidden = night || reset || stats;
+    startTabs.hidden = !inventory && !stats;
+    bagTab.setAttribute('aria-pressed', String(inventory));
+    statsTab.setAttribute('aria-pressed', String(stats));
+    playerStats.hidden = !stats;
+    forcedSleep.hidden = !night || !wasForced;
     capacity.hidden = !inventory;
     bagHelp.hidden = !inventory;
     capacity.textContent = current.inventory.filter(Boolean).length + '/' + BAG_SLOTS;
@@ -151,7 +188,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     resetDetails.hidden = !reset;
     closeButton.hidden = night;
     unitButton.hidden = stackButton.hidden = !shipping;
-    confirmButton.hidden = false;
+    confirmButton.hidden = stats;
     confirmButton.disabled = false;
 
     if (night) {
@@ -163,6 +200,9 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
       title.textContent = 'Baúl de ventas';
       renderSlots(current);
       renderShipping(current);
+    } else if (stats) {
+      title.textContent = 'Estadísticas';
+      renderStats(current);
     } else {
       title.textContent = 'Mochila';
       renderBag(current);
@@ -218,7 +258,8 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   }
 
   function command(button: Command): boolean {
-    if (button === 'start' && (menu === 'world' || menu === 'inventory')) {
+    const startMenu = menu === 'inventory' || menu === 'stats';
+    if (button === 'start' && (menu === 'world' || startMenu)) {
       actions.toggleInventory();
       return true;
     }
@@ -226,6 +267,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
 
     switch (button) {
       case 'a': confirm(); break;
+      case 'x': if (startMenu) actions.changeTab(menu === 'stats' ? 'inventory' : 'stats'); break;
       case 'b': actions.close(); break;
     }
     return true;
@@ -233,7 +275,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
 
   function navigate(direction: Direction): boolean {
     if (menu === 'world') return false;
-    if (menu === 'night' || menu === 'reset' || !farm) return true;
+    if (menu === 'night' || menu === 'reset' || menu === 'stats' || !farm) return true;
 
     let next = selectedSlot;
     if (menu === 'shipping') {
@@ -257,10 +299,13 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     }
 
     selectSlot(next);
-    slots[next].button.focus();
+    slots[next].button.focus({ preventScroll: true });
+    slots[next].button.scrollIntoView({ block: 'nearest', inline: 'nearest' });
     return true;
   }
 
+  bagTab.addEventListener('click', () => actions.changeTab('inventory'));
+  statsTab.addEventListener('click', () => actions.changeTab('stats'));
   unitButton.addEventListener('click', () => setQuantity(false));
   stackButton.addEventListener('click', () => setQuantity(true));
   closeButton.addEventListener('click', actions.close);

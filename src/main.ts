@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { formatDate, formatHour } from './farm-time';
 import { Controls } from './controls';
 import { HOTBAR_SLOTS, ITEMS, MAX_ENERGY, itemCount, type Farm } from './farm';
 import { createCheckpointStore, type Checkpoint } from './checkpoint';
@@ -10,8 +11,8 @@ import { MAP_HEIGHT, MAP_WIDTH, TILE_SIZE } from './map';
 
 type LockableOrientation = ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> };
 
-const MAP_PIXEL_WIDTH = MAP_WIDTH * TILE_SIZE;
-const MAP_PIXEL_HEIGHT = MAP_HEIGHT * TILE_SIZE;
+const MAP_PIXEL_WIDTH = (MAP_WIDTH + 2) * TILE_SIZE;
+const MAP_PIXEL_HEIGHT = (MAP_HEIGHT + 2) * TILE_SIZE;
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const stage = document.querySelector<HTMLDivElement>('#game-stage')!;
@@ -23,7 +24,8 @@ const start = document.querySelector<HTMLButtonElement>('#start')!;
 const dialog = document.querySelector<HTMLDivElement>('#farm-dialog')!;
 const inventoryToggle = document.querySelector<HTMLButtonElement>('#inventory-toggle')!;
 const fullscreen = document.querySelector<HTMLButtonElement>('#fullscreen')!;
-const day = document.querySelector<HTMLElement>('#day')!;
+const date = document.querySelector<HTMLElement>('#farm-date')!;
+const clock = document.querySelector<HTMLElement>('#farm-clock')!;
 const seeds = document.querySelector<HTMLElement>('#seeds')!;
 const coins = document.querySelector<HTMLElement>('#coins')!;
 const prompt = document.querySelector<HTMLElement>('#prompt')!;
@@ -40,6 +42,7 @@ const checkpointStore = createCheckpointStore(() => window.localStorage);
 const loaded = checkpointStore.load();
 let unreadableSave = loaded.kind === 'invalid';
 let renderedFarm: Farm | undefined;
+let renderedMinute: number | undefined;
 let currentPrompt = '';
 let feedbackTimer: number | undefined;
 
@@ -51,6 +54,7 @@ let scene: FarmScene | undefined;
 const menus = createFarmMenus(dialog, {
   toggleInventory: () => scene?.toggleInventory(),
   close: () => scene?.closeMenu(),
+  changeTab: (menu) => scene?.changeStartTab(menu),
   ship: (item, quantity) => scene?.ship(item, quantity),
   wakeUp: () => scene?.wakeUp(),
   select: (index) => scene?.selectInventory(index),
@@ -59,7 +63,8 @@ const menus = createFarmMenus(dialog, {
 });
 const controls = new Controls(
   touch,
-  (command) => menus.command(command) || (command === 'x' && !!scene?.cycleInventory(1)),
+  (command) => menus.command(command) || (command === 'x' && !!scene?.cycleInventory(1)) ||
+    (command === 'b' && !!scene?.cancelFishing()),
   menus.navigate,
   (index) => !!scene?.selectInventory(index),
 );
@@ -85,9 +90,13 @@ function refreshDialogs(): void {
   controls.setEnabled(playing);
 }
 
-function updateView({ farm, menu, prompt: hint, announcement }: FarmView): void {
+function updateView({ farm, menu, minute, prompt: hint, announcement, forcedSleep }: FarmView): void {
+  if (minute !== renderedMinute) {
+    clock.textContent = formatHour(minute);
+    renderedMinute = minute;
+  }
   if (farm !== renderedFarm) {
-    day.textContent = String(farm.day);
+    if (farm.day !== renderedFarm?.day) date.textContent = formatDate(farm.day);
     seeds.textContent = String(itemCount(farm, 'turnip-seed'));
     coins.textContent = String(farm.coins);
     energy.max = MAX_ENERGY;
@@ -121,8 +130,8 @@ function updateView({ farm, menu, prompt: hint, announcement }: FarmView): void 
   }
 
   const wasOpen = !dialog.hidden;
-  menus.update(farm, menu);
-  inventoryToggle.setAttribute('aria-expanded', String(menu === 'inventory'));
+  menus.update(farm, menu, forcedSleep);
+  inventoryToggle.setAttribute('aria-expanded', String(menu === 'inventory' || menu === 'stats'));
   refreshDialogs();
   if (wasOpen && menu === 'world') gameParent.focus({ preventScroll: true });
 }
@@ -178,6 +187,7 @@ function showGameWhenReady(): void {
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#182822');
     refreshDialogs();
     if (loaded.kind === 'new') scene?.saveCheckpoint();
+    scene?.startClock();
     gameParent.focus({ preventScroll: true });
   });
 }
