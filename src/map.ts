@@ -26,14 +26,14 @@ export const maps = {
   cabin: { width: 10, height: 8, margin: 2 },
 } satisfies Record<MapId, { width: number; height: number; margin: number }>;
 
-export const doorstep: Cell = [5, 7];
-export const door: Cell = [6, 7];
-export const spawn: Location = { map: 'farm', cell: doorstep, direction: 'right' };
+export const doorstep: Cell = [8, 7];
+export const door: Cell = [8, 6];
+export const spawn: Location = { map: 'farm', cell: doorstep, direction: 'up' };
 export const bedside: Location = { map: 'cabin', cell: [2, 2], direction: 'down' };
 export const westExit = { cell: [-1, Math.floor(MAP_HEIGHT / 2)] as Cell, direction: 'left', target: 'town' } as const;
 export const chest: Cell = [5, 6];
 export const waterStarts = [16, 16, 17, 17, 17, 18, 18, 17, 17, 16, 16, 17, 17, 16, 16];
-export const house: Cell = [6, 5];
+export const house: Cell = [6, 3];
 export const field = { left: 7, right: 14, top: 9, bottom: 12 };
 export const fieldCells: Cell[] = Array.from({ length: field.bottom - field.top + 1 }, (_, row) =>
   Array.from({ length: field.right - field.left + 1 }, (_, column): Cell => [field.left + column, field.top + row])).flat();
@@ -42,7 +42,7 @@ const cabinEntrance: Cell = [5, 6];
 const cabinDoor: Cell = [5, 7];
 const portals: Record<MapId, Portal> = {
   farm: { cell: door, approach: doorstep, arrival: { map: 'cabin', cell: cabinEntrance, direction: 'up' } },
-  cabin: { cell: cabinDoor, approach: cabinEntrance, arrival: { map: 'farm', cell: doorstep, direction: 'left' } },
+  cabin: { cell: cabinDoor, approach: cabinEntrance, arrival: { map: 'farm', cell: doorstep, direction: 'down' } },
 };
 
 export function portalAt(map: MapId, cell: Cell): Portal | undefined {
@@ -79,7 +79,7 @@ const trees: { cell: Cell; kind: 'oak' | 'pine'; id?: string }[] = [
 
 export const decorations: { cell: Cell; tile: Tile; solid?: boolean }[] = [
   { cell: [1, 5], tile: Tile.Shrub, solid: true },
-  { cell: [9, 3], tile: Tile.Flowers },
+  { cell: [11, 3], tile: Tile.Flowers },
   { cell: [17, 6], tile: Tile.Reeds },
   { cell: [15, 9], tile: Tile.Reeds },
   { cell: [3, 13], tile: Tile.Flowers },
@@ -126,7 +126,11 @@ export function sameCell([column, row]: Cell, [otherColumn, otherRow]: Cell): bo
 export type TerrainKind = 'grass' | 'field' | 'path' | 'dock' | 'floor' | 'decoration' | 'obstacle' | 'river' | 'outside';
 
 function pathTile([column, row]: Cell): Tile | undefined {
-  if (row === door[1] && column <= door[0]) return Tile.PathHorizontal;
+  if (row === doorstep[1] && column < doorstep[0]) return Tile.PathHorizontal;
+  if (column === doorstep[0]) {
+    if (row === doorstep[1]) return Tile.Path;
+    if (row === door[1]) return Tile.PathVertical;
+  }
 }
 
 function dockTile(cell: Cell): Tile | undefined {

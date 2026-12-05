@@ -35,3 +35,18 @@ export function createInventorySlot(index: number, hotbar = false) {
 
   return { button, render };
 }
+
+export function createSlotList(container: HTMLElement, onSelect: (index: number) => void, hotbar = false) {
+  const slots: ReturnType<typeof createInventorySlot>[] = [];
+  function resize(size: number): void {
+    while (slots.length > size) slots.pop()?.button.remove();
+    while (slots.length < size) {
+      const index = slots.length;
+      const slot = createInventorySlot(index, hotbar);
+      slot.button.addEventListener('click', () => onSelect(index));
+      slots.push(slot);
+      container.append(slot.button);
+    }
+  }
+  return { slots, resize };
+}

@@ -56,6 +56,7 @@ button:focus-visible, [tabindex]:focus-visible {
 }
 
 .game-stage {
+  --rail-width: calc(var(--safe-left) + clamp(102px, 14cqw, 122px));
   position: absolute;
   inset: 0;
   overflow: hidden;
@@ -142,7 +143,7 @@ button:focus-visible, [tabindex]:focus-visible {
 
 .game {
   position: absolute;
-  inset: 0;
+  inset: var(--safe-top) var(--safe-right) var(--safe-bottom) var(--rail-width);
   overflow: hidden;
   touch-action: none;
   user-select: none;
@@ -171,36 +172,80 @@ button:focus-visible, [tabindex]:focus-visible {
   container-type: inline-size;
 }
 
-.hud {
+.left-rail {
   position: absolute;
-  top: calc(var(--safe-top) + 6px);
-  left: calc(var(--safe-left) + 8px);
+  inset: 0 auto 0 0;
+  width: var(--rail-width);
   display: grid;
-  gap: 4px;
+  grid-template-rows: auto minmax(0, 1fr);
+  gap: 6px;
+  padding: calc(var(--safe-top) + 5px) 6px calc(var(--safe-bottom) + 5px) calc(var(--safe-left) + 5px);
+  border-right: 1px solid #91a5865c;
+  background: #24342c;
+  -webkit-text-size-adjust: 100%;
+  text-size-adjust: 100%;
   pointer-events: auto;
   user-select: none;
 }
 
-.stats, .resource-bars, .menu-toggle, .automatic-tool, .save-status, .action-feedback {
+.hud {
+  display: grid;
+  gap: 3px;
+  min-width: 0;
+}
+
+.stats, .resource-bars, .menu-toggle, .save-status, .action-feedback {
   border: 1px solid var(--edge);
   border-radius: 5px;
   background: var(--surface);
 }
 
+.stats, .resource-bars {
+  border-color: #c2c69a4d;
+  background: #101e1999;
+}
+
 .stats {
-  padding: 4px 7px;
-  font-size: .73rem;
-  line-height: 1.2;
+  padding: 4px 5px;
+  font-size: .7rem;
+  line-height: 1.24;
 }
 
 .stats p { margin: 0; }
+
+#farm-season {
+  color: var(--pale);
+  font-weight: 700;
+}
+
+#farm-calendar { color: var(--muted); }
 
 .farm-totals {
   display: flex;
   justify-content: space-between;
   align-items: baseline;
-  gap: 10px;
+  flex-wrap: wrap;
+  gap: 3px 6px;
   color: var(--muted);
+  font-size: .64rem;
+  overflow-wrap: anywhere;
+}
+
+.farm-totals time { flex: none; white-space: nowrap; }
+
+.coin-balance {
+  white-space: nowrap;
+  display: flex;
+  align-items: center;
+  gap: 3px;
+}
+
+.coin-icon {
+  flex: 0 0 7px;
+  height: 8px;
+  border: 1px solid #d7a153;
+  border-radius: 2px;
+  background: #f6d98a;
 }
 
 .menu-toggle {
@@ -226,9 +271,9 @@ button:focus-visible, [tabindex]:focus-visible {
 
 .action-feedback {
   position: absolute;
-  left: 50%;
-  bottom: calc(var(--safe-bottom) + 60px);
-  max-width: calc(100% - 28px);
+  left: calc((100% + var(--rail-width) - var(--safe-right)) / 2);
+  bottom: calc(var(--safe-bottom) + 12px);
+  max-width: calc(100% - var(--rail-width) - var(--safe-right) - 20px);
   padding: 4px 8px;
   transform: translateX(-50%);
   pointer-events: none;
@@ -372,6 +417,7 @@ button:focus-visible, [tabindex]:focus-visible {
   background: #19332a;
   font-size: .78rem;
   font-weight: 700;
+  touch-action: manipulation;
 }
 
 .menu-button[aria-pressed="true"] { border-color: var(--sun); background: #375341; }
@@ -431,23 +477,25 @@ button:focus-visible, [tabindex]:focus-visible {
 .resource-bars {
   display: grid;
   gap: 4px;
-  padding: 4px 7px;
+  padding: 4px 5px;
 }
 
 .resource {
   display: grid;
-  gap: 3px;
-  width: 100%;
-  min-width: 104px;
+  gap: 2px;
+  min-width: 0;
   color: var(--muted);
-  font: 600 .66rem/1 ui-monospace, monospace;
+  font: 600 .64rem/1 system-ui, sans-serif;
+  font-variant-numeric: tabular-nums;
 }
 
-.resource strong { float: right; color: var(--pale); }
+.resource span { display: flex; justify-content: space-between; gap: 3px; }
+
+.resource strong { color: var(--pale); }
 
 .resource meter {
   width: 100%;
-  height: 7px;
+  height: 6px;
   background: #102019;
   color: #9ac66e;
 }
@@ -462,56 +510,55 @@ button:focus-visible, [tabindex]:focus-visible {
 .resource.water meter::-webkit-meter-optimum-value { background: #7ec8ef; }
 .resource.water meter::-moz-meter-bar { background: #7ec8ef; }
 
-.hotbar {
-  position: absolute;
-  z-index: 1;
-  left: 50%;
-  bottom: calc(var(--safe-bottom) + 8px);
-  transform: translateX(-50%);
-  pointer-events: auto;
+.hotbar-slots {
+  position: relative;
+  display: grid;
+  align-content: start;
+  gap: 4px;
+  overflow: hidden auto;
+  overscroll-behavior: contain;
+  scrollbar-width: thin;
+  scrollbar-color: #82976e #1b2922;
+  padding: 0 2px 1px;
+  touch-action: pan-y;
 }
 
-.hotbar-slots { display: flex; gap: 4px; }
-
-.hotbar .bag-slot {
-  width: clamp(44px, 9cqw, 49px);
+.hotbar-slots .bag-slot {
+  width: 100%;
   min-height: 44px;
-  padding: 5px 4px;
-  background: #173027ed;
-  pointer-events: auto;
-  touch-action: manipulation;
+  max-height: 48px;
+  padding: 3px 4px;
+  background: #182c24;
+  touch-action: pan-y;
 }
 
-.hotbar .bag-slot:focus-visible, .hotbar .bag-slot[aria-pressed="true"] {
+.hotbar-slots .bag-slot:focus-visible {
+  outline-offset: -3px;
+}
+
+.hotbar-slots .bag-slot[aria-pressed="true"] {
   border-color: var(--sun);
-  background: #45634dec;
+  background: #3c5843;
+  box-shadow: inset 3px 0 var(--sun);
 }
 
-.hotbar .bag-slot::before {
+.hotbar-slots .bag-slot::before {
   content: attr(data-hotbar-slot);
   position: absolute;
-  top: 3px;
-  left: 4px;
+  top: 4px;
+  left: 6px;
   color: var(--muted);
-  font: 600 .55rem/1 ui-monospace, monospace;
+  font: 600 .59rem/1 ui-monospace, monospace;
 }
 
-.hotbar .slot-name { display: none; }
+.hotbar-slots .slot-name { display: none; }
 
-.automatic-tool {
-  position: absolute;
-  left: calc(100% + 5px);
-  top: 0;
-  display: grid;
-  place-items: center;
-  width: 42px;
-  height: 44px;
-  border-color: var(--sun);
-  background: #45634dec;
-  pointer-events: auto;
+@media (pointer: coarse) and (hover: none) {
+  @container game-view (max-aspect-ratio: 1 / 1) {
+    .hotbar-slots, .hotbar-slots .bag-slot { touch-action: none; }
+  }
 }
 
-.automatic-tool img { image-rendering: pixelated; }
 
 .bag-slot.is-equipped::before {
   content: '';
@@ -533,13 +580,8 @@ button:focus-visible, [tabindex]:focus-visible {
 
 #farm-clock {
   color: var(--sun);
-  font: 700 clamp(.76rem, 2.5cqh, 1rem)/1.1 ui-monospace, monospace;
+  font: 700 .82rem/1.1 ui-monospace, monospace;
   font-variant-numeric: tabular-nums;
-}
-
-#farm-date {
-  font-size: clamp(.62rem, 2.3cqh, .88rem);
-  white-space: nowrap;
 }
 
 .start-tabs {

@@ -1,8 +1,10 @@
 import type { Command, Direction } from './controls';
 import { calendarDate } from './farm-time';
-import { BAG_SLOTS, HOTBAR_SLOTS, ITEMS, MAX_ENERGY, isSellable, itemCount, salesTotal, type Farm, type Stack } from './farm';
-import { createInventorySlot } from './inventory-slot';
+import { ITEMS, MAX_ENERGY, isSellable, itemCount, salesTotal, type Farm, type Stack } from './farm';
+import { createSlotList } from './inventory-slot';
 import type { FarmMenu } from './farm-scene';
+
+const BAG_COLUMNS = 4;
 
 type MenuActions = {
   toggleInventory: () => void;
@@ -52,12 +54,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   let wholeStack = false;
   let markedSlot: number | undefined;
 
-  const slots = Array.from({ length: BAG_SLOTS }, (_, index) => {
-    const slot = createInventorySlot(index);
-    grid.append(slot.button);
-    slot.button.addEventListener('click', () => selectSlot(index));
-    return slot;
-  });
+  const { slots, resize: resizeSlots } = createSlotList(grid, selectSlot);
 
   function renderSlots(current: Farm): void {
     const shipping = menu === 'shipping';
@@ -77,7 +74,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     const marked = markedSlot !== undefined;
     bagHelp.textContent = marked
       ? 'Selecciona un destino y confirma para intercambiar.'
-      : 'Los cuatro primeros espacios forman la barra rápida.';
+      : 'La barra rápida muestra toda la mochila.';
     confirmButton.textContent = marked ? 'Intercambiar' : 'Mover';
     confirmButton.disabled = !marked && !current.inventory[selectedSlot];
   }
@@ -157,6 +154,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     menu = nextMenu;
     dialog.hidden = menu === 'world';
     if (dialog.hidden) return;
+    resizeSlots(current.inventory.length);
 
     if (changed) {
       selectedSlot = menu === 'inventory' ? current.selectedSlot : 0;
@@ -186,7 +184,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     forcedSleep.hidden = !night || !wasForced;
     capacity.hidden = !inventory;
     bagHelp.hidden = !inventory;
-    capacity.textContent = current.inventory.filter(Boolean).length + '/' + BAG_SLOTS;
+    capacity.textContent = current.inventory.filter(Boolean).length + '/' + current.inventory.length;
     saleDetails.hidden = !shipping;
     nightDetails.hidden = !night;
     resetDetails.hidden = !reset;
@@ -233,7 +231,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
       renderSlots(farm);
       renderShipping(farm);
     } else {
-      if (markedSlot === undefined && index < HOTBAR_SLOTS) actions.select(index);
+      if (markedSlot === undefined) actions.select(index);
       renderBag(farm);
     }
   }
@@ -263,7 +261,7 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
         const source = markedSlot;
         markedSlot = undefined;
         actions.move(source, selectedSlot);
-        if (selectedSlot < HOTBAR_SLOTS) actions.select(selectedSlot);
+        actions.select(selectedSlot);
       }
     }
   }
@@ -300,12 +298,12 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
       const position = available.indexOf(selectedSlot) + offset;
       next = available[Math.max(0, Math.min(position, available.length - 1))];
     } else {
-      const column = selectedSlot % HOTBAR_SLOTS;
+      const column = selectedSlot % BAG_COLUMNS;
       switch (direction) {
         case 'left': if (column > 0) next -= 1; break;
-        case 'right': if (column < HOTBAR_SLOTS - 1) next += 1; break;
-        case 'up': if (selectedSlot >= HOTBAR_SLOTS) next -= HOTBAR_SLOTS; break;
-        case 'down': if (selectedSlot + HOTBAR_SLOTS < BAG_SLOTS) next += HOTBAR_SLOTS; break;
+        case 'right': if (column < BAG_COLUMNS - 1 && selectedSlot + 1 < farm.inventory.length) next += 1; break;
+        case 'up': if (selectedSlot >= BAG_COLUMNS) next -= BAG_COLUMNS; break;
+        case 'down': if (selectedSlot + BAG_COLUMNS < farm.inventory.length) next += BAG_COLUMNS; break;
       }
     }
 

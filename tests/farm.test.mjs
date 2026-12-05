@@ -95,9 +95,9 @@ test('wet nights advance the crop and harvest preserves soil, sale and stack rul
   assert.equal(sleep(dawn, 4), dawn);
 });
 
-test('hotbar shares the first four slots, skips empty slots when cycled, and removes spent seeds', () => {
+test('the quick bar shares every slot, skips empty slots when cycled, and removes spent seeds', () => {
   let farm = newFarm();
-  assert.equal(cycleHotbar(farm, -1).selectedSlot, 3);
+  assert.equal(cycleHotbar(farm, -1).selectedSlot, 5);
   farm = swapSlots(farm, 0, 6);
   assert.equal(farm.inventory[0], null);
   assert.deepEqual(farm.inventory[6], { item: 'hoe' });
@@ -110,5 +110,10 @@ test('hotbar shares the first four slots, skips empty slots when cycled, and rem
   assert.equal(farm.inventory[2], null);
   assert.equal(itemCount(farm, 'turnip-seed'), 0);
   assert.equal(cycleHotbar(farm, 1).selectedSlot, 3);
-  assert.equal(selectHotbar(farm, 4), farm);
+  assert.equal(selectHotbar(farm, 11).selectedSlot, 11);
+  assert.equal(selectHotbar(farm, 12), farm);
+  farm = { ...farm, inventory: [...farm.inventory, null] };
+  farm = swapSlots(farm, 0, 12);
+  assert.equal(cycleHotbar(selectHotbar(farm, 0), -1).selectedSlot, 12);
+  assert.equal(selectHotbar(farm, 12).inventory[12].item, 'hoe');
 });

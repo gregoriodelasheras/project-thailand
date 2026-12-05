@@ -19,7 +19,7 @@ import {
 } from './map';
 import tilesUrl from './assets/tiles.png';
 import protagonistUrl from './assets/protagonist.png';
-import houseUrl from './assets/farmhouse-west.png';
+import houseUrl from './assets/farmhouse.png';
 import layoutUrl from './assets/farm-layout.png';
 import cabinUrl from './assets/cabin-room.png';
 import bedUrl from './assets/cabin-bed.png';
@@ -53,7 +53,7 @@ export type FarmView = {
 type Lifecycle = {
   initial?: Checkpoint;
   ready: () => void;
-  checkpoint: (value: Checkpoint, replacing: boolean) => void;
+  checkpoint: (value: Checkpoint) => void;
 };
 
 type NavigableOrder = Exclude<WorldOrder, { kind: 'ignore' | 'reject' }>;
@@ -501,11 +501,11 @@ export class FarmScene extends Phaser.Scene {
   reset(): void {
     if (this.menu !== 'reset') return;
     this.restore({ ...spawn, farm: newFarm() });
-    this.saveCheckpoint(true);
+    this.saveCheckpoint();
   }
 
-  saveCheckpoint(replacing = false): void {
-    this.lifecycle.checkpoint({ farm: this.farm, map: this.map, cell: this.cell, direction: this.direction }, replacing);
+  saveCheckpoint(): void {
+    this.lifecycle.checkpoint({ farm: this.farm, map: this.map, cell: this.cell, direction: this.direction });
   }
 
   private restore(checkpoint: Checkpoint): void {

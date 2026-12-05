@@ -2,7 +2,6 @@ import { BALANCE, FISH } from './balance.ts';
 import { obstacleAt, TERRAIN, terrainAt, type Cell, type Damage, type MapId } from './map.ts';
 
 export const BAG_SLOTS = BALANCE.bagSlots;
-export const HOTBAR_SLOTS = BALANCE.hotbarSlots;
 export const MAX_ENERGY = BALANCE.maxEnergy;
 
 export const ITEMS = {
@@ -82,19 +81,20 @@ function selectSlot(farm: Farm, index: number): Farm {
 }
 
 export function selectHotbar(farm: Farm, index: number): Farm {
-  return Number.isInteger(index) && index >= 0 && index < HOTBAR_SLOTS ? selectSlot(farm, index) : farm;
+  return Number.isInteger(index) && index >= 0 && index < farm.inventory.length ? selectSlot(farm, index) : farm;
 }
 
 export function cycleHotbar(farm: Farm, direction: 1 | -1): Farm {
-  for (let step = 1; step <= HOTBAR_SLOTS; step++) {
-    const index = (farm.selectedSlot + direction * step + HOTBAR_SLOTS) % HOTBAR_SLOTS;
+  const { length } = farm.inventory;
+  for (let step = 1; step <= length; step++) {
+    const index = (farm.selectedSlot + direction * step + length) % length;
     if (farm.inventory[index]) return selectSlot(farm, index);
   }
   return farm;
 }
 
 export function swapSlots(farm: Farm, from: number, to: number): Farm {
-  if (![from, to].every((index) => Number.isInteger(index) && index >= 0 && index < BAG_SLOTS) ||
+  if (![from, to].every((index) => Number.isInteger(index) && index >= 0 && index < farm.inventory.length) ||
       from === to || !farm.inventory[from]) return farm;
   const inventory = farm.inventory.slice();
   [inventory[from], inventory[to]] = [inventory[to], inventory[from]];

@@ -20,8 +20,9 @@ test('A* takes the shortest cardinal route around an obstacle and reuses cleared
 });
 
 test('the west path is straight and the doorway is approached through its portal', () => {
-  const expected = Array.from({ length: 6 }, (_, column) => [column, 7]);
+  const expected = Array.from({ length: 9 }, (_, column) => [column, 7]);
   assert.deepEqual(findPath(westExit.cell, [doorstep], {}), expected);
+  assert.equal(directionTo(doorstep, door), 'up');
   assert.equal(findPath(doorstep, [door], {}), undefined);
   assert.equal(findPath([0, 7], [[-2, 7]], {}), undefined);
   assert.deepEqual(findPath([0, 7], [westExit.cell], {}), [westExit.cell]);
@@ -32,7 +33,7 @@ test('the west path is straight and the doorway is approached through its portal
 
 test('the cabin has a route from the exit to the bed around solid furniture', () => {
   const exit = portalAt('cabin', [5, 7]);
-  assert.deepEqual(exit.arrival, { map: 'farm', cell: doorstep, direction: 'left' });
+  assert.deepEqual(exit.arrival, { map: 'farm', cell: doorstep, direction: 'down' });
   assert.equal(isBlocked(exit.cell, {}, 'cabin'), true);
   const path = findPath(exit.approach, [bedside.cell], {}, 'cabin');
   assert.deepEqual(path.at(-1), bedside.cell);

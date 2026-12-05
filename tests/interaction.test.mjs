@@ -24,7 +24,7 @@ test('mature crops and other interactions take priority over the selected manual
   const cell = [7, 9];
   assert.equal(resolvePoint(farm, cell).kind, 'confirm');
   assert.equal(farm.energy, MAX_ENERGY);
-  assert.equal(resolvePoint(farm, [6, 7]).kind, 'interact');
+  assert.equal(resolvePoint(farm, [8, 6]).kind, 'interact');
   assert.equal(resolvePoint(farm, [5, 6]).kind, 'interact');
   farm = useSelected(farm, cell).farm;
   assert.equal(resolvePoint(selectHotbar(farm, 2), cell).kind, 'confirm');

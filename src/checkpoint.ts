@@ -1,17 +1,14 @@
-import { BAG_SLOTS, CROPS, HOTBAR_SLOTS, ITEMS, MAX_ENERGY, cellKey, type Farm } from './farm.ts';
+import { CROPS, ITEMS, MAX_ENERGY, cellKey, type Farm, type Soil } from './farm.ts';
 import { BALANCE } from './balance.ts';
-import { fieldCells, isBlocked, obstacles, spawn, TERRAIN, terrainAt, type Cell, type Damage, type Location } from './map.ts';
-import { legacyTerrain } from './legacy-farm.ts';
+import { fieldCells, isBlocked, obstacles, spawn, terrainAt, TERRAIN, type Damage, type Location } from './map.ts';
 
 export const SAVE_KEY = 'suruyin-moon.checkpoint';
-const SAVE_VERSION = 3;
-const LEGACY_ITEMS = ['hoe', 'watering-can', 'turnip-seed', 'turnip'];
 
 export type Checkpoint = Location & { farm: Farm };
 type StoragePort = Pick<Storage, 'getItem' | 'setItem'>;
 type LoadResult =
   | { kind: 'saved'; value: Checkpoint }
-  | { kind: 'new' | 'invalid' | 'incompatible' | 'unavailable' };
+  | { kind: 'new' | 'invalid' | 'unavailable' };
 
 function record(value: unknown): value is Record<string, unknown> {
   return typeof value === 'object' && value !== null && !Array.isArray(value);
@@ -45,71 +42,41 @@ function validDamage(value: unknown): value is Damage {
   });
 }
 
-function validSoil(value: unknown, damage: Damage, legacy: boolean): boolean {
-  if (!record(value)) return false;
-  return Object.entries(value).every(([key, soil]) => {
-    const coords = key.split(',').map(Number);
-    if (coords.length !== 2 || !integer(coords[0], 0) || !integer(coords[1], 0)) return false;
-    const cell = [coords[0], coords[1]] as const;
-    const cultivable = legacy ? legacyTerrain(cell, damage) === 'grass' : TERRAIN[terrainAt(cell, damage)].tillable;
-    if (cellKey(cell) !== key || !cultivable ||
-        !record(soil) || typeof soil.watered !== 'boolean') return false;
-    if (soil.crop === undefined) return true;
-    const crop = soil.crop;
-    return record(crop) && typeof crop.kind === 'string' && Object.hasOwn(CROPS, crop.kind) &&
-      integer(crop.growth, 0, CROPS[crop.kind as keyof typeof CROPS].wateredNights);
-  });
+function validPlot(value: unknown): value is Soil {
+  if (!record(value) || typeof value.watered !== 'boolean') return false;
+  if (value.crop === undefined) return true;
+  const crop = value.crop;
+  return record(crop) && typeof crop.kind === 'string' && Object.hasOwn(CROPS, crop.kind) &&
+    integer(crop.growth, 0, CROPS[crop.kind as keyof typeof CROPS].wateredNights);
 }
 
-function validCheckpoint(value: unknown, legacy = false): value is Checkpoint {
+function validCheckpoint(value: unknown): value is Checkpoint {
   if (!record(value) || !record(value.farm)) return false;
   const { farm, map, cell, direction } = value;
   if (map !== 'farm' && map !== 'cabin') return false;
   if (!Array.isArray(cell) || cell.length !== 2 || !integer(cell[0], -1) || !integer(cell[1], 0) ||
       !validDamage(farm.damage) ||
-      (legacy ? legacyTerrain([cell[0], cell[1]], farm.damage) === 'blocked' : isBlocked([cell[0], cell[1]], farm.damage, map)) ||
       (direction !== 'up' && direction !== 'left' && direction !== 'down' && direction !== 'right')) return false;
 
   if (!integer(farm.day, 1) || !integer(farm.coins, 0) || !integer(farm.energy, 0, MAX_ENERGY) ||
-      !integer(farm.selectedSlot, 0, HOTBAR_SLOTS - 1) ||
-      !Array.isArray(farm.inventory) || farm.inventory.length !== BAG_SLOTS || !farm.inventory.every(validSlot) ||
-      !Array.isArray(farm.deposits) || farm.deposits.length !== 0 || !validSoil(farm.soil, farm.damage, legacy) ||
+      !Array.isArray(farm.inventory) || !farm.inventory.every(validSlot) ||
+      !integer(farm.selectedSlot, 0, farm.inventory.length - 1) ||
+      !Array.isArray(farm.deposits) || farm.deposits.length !== 0 || !record(farm.soil) ||
       (farm.playerName !== undefined && typeof farm.playerName !== 'string')) return false;
 
   const stacks = farm.inventory.filter((slot) => slot && 'count' in slot).map((slot) => slot.item);
   return new Set(stacks).size === stacks.length;
 }
 
-function migrateV1(value: unknown): unknown {
-  if (!record(value) || !record(value.farm) || !Array.isArray(value.cell) ||
-      !integer(value.cell[0], 0) || !Array.isArray(value.farm.inventory) || value.farm.inventory.length !== 8 ||
-      !value.farm.inventory.every((slot) => slot === null ||
-        (record(slot) && typeof slot.item === 'string' && LEGACY_ITEMS.includes(slot.item) && validSlot(slot)))) return;
-  const inventory = [...value.farm.inventory, { item: 'hammer' }, { item: 'axe' }, { item: 'rod' }, null];
-  return { ...value, farm: { ...value.farm, inventory, damage: {} } };
-}
-
-function migrateField(checkpoint: Checkpoint): Checkpoint | undefined {
-  const { farm } = checkpoint;
+function currentFarm(checkpoint: Checkpoint): Checkpoint {
+  const { farm, map, cell, direction } = checkpoint;
   const soil: Farm['soil'] = {};
-  const relocated: NonNullable<Farm['soil'][string]>[] = [];
-  const cells = Object.keys(farm.soil).map((key): Cell => {
-    const [column, row] = key.split(',').map(Number);
-    return [column, row];
-  });
-  cells.sort((a, b) => a[1] - b[1] || a[0] - b[0]);
-
-  for (const cell of cells) {
+  for (const cell of fieldCells) {
     const key = cellKey(cell);
     const patch = farm.soil[key];
-    if (TERRAIN[terrainAt(cell, farm.damage)].tillable) soil[key] = patch;
-    else if (patch?.crop) relocated.push(patch);
+    if (TERRAIN[terrainAt(cell, farm.damage)].tillable && validPlot(patch)) soil[key] = patch;
   }
-  const available = fieldCells.map(cellKey).filter((key) => !soil[key]?.crop);
-  if (relocated.length > available.length) return;
-  relocated.forEach((patch, index) => { soil[available[index]] = patch; });
-
-  const location = isBlocked(checkpoint.cell, farm.damage) ? spawn : checkpoint;
+  const location = isBlocked(cell, farm.damage, map) ? spawn : { map, cell, direction };
   return { ...location, farm: { ...farm, soil } };
 }
 
@@ -125,18 +92,8 @@ export function createCheckpointStore(storage: () => StoragePort) {
       if (raw === null) return { kind: 'new' };
       try {
         const saved: unknown = JSON.parse(raw);
-        if (record(saved)) {
-          if (saved.version === SAVE_VERSION && validCheckpoint(saved.value)) {
-            return { kind: 'saved', value: saved.value };
-          }
-          const previous = saved.version === 1 ? migrateV1(saved.value) : saved.version === 2 ? saved.value : undefined;
-          if (record(previous)) {
-            const exterior = { ...previous, map: 'farm' };
-            if (validCheckpoint(exterior, true)) {
-              const value = migrateField(exterior);
-              return value ? { kind: 'saved', value } : { kind: 'incompatible' };
-            }
-          }
+        if (record(saved) && validCheckpoint(saved.value)) {
+          return { kind: 'saved', value: currentFarm(saved.value) };
         }
       } catch {
         return { kind: 'invalid' };
@@ -145,7 +102,7 @@ export function createCheckpointStore(storage: () => StoragePort) {
     },
     save(value: Checkpoint): boolean {
       try {
-        storage().setItem(SAVE_KEY, JSON.stringify({ version: SAVE_VERSION, value }));
+        storage().setItem(SAVE_KEY, JSON.stringify({ value }));
         return true;
       } catch {
         return false;

@@ -43,7 +43,8 @@ export class Controls {
         return;
       }
 
-      if (/^Digit[1-4]$/.test(event.code) && !event.repeat && this.onHotbarSelect(Number(event.code.at(-1)) - 1)) {
+      if (/^Digit[0-9]$/.test(event.code) && !event.repeat &&
+          this.onHotbarSelect((Number(event.code.at(-1)) || 10) - 1)) {
         event.preventDefault();
         return;
       }

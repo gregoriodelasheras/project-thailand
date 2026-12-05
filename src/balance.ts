@@ -1,6 +1,5 @@
 export const BALANCE = {
   bagSlots: 12,
-  hotbarSlots: 4,
   maxEnergy: 100,
   starterSeeds: 6,
   hoeEnergy: 4,
