@@ -17,7 +17,6 @@ export enum Tile {
 export const spawn: Cell = [5, 7];
 export const door: Cell = [5, 5];
 export const chest: Cell = [8, 5];
-export const plotCells: Cell[] = [[9, 7], [11, 7], [13, 7], [9, 10], [11, 10], [13, 10]];
 export const waterStarts = [16, 16, 17, 17, 17, 18, 18, 17, 17, 16, 16, 17, 17, 16, 16];
 
 export const house: Cell = [3, 2];
@@ -70,14 +69,37 @@ export function sameCell([column, row]: Cell, [otherColumn, otherRow]: Cell): bo
   return column === otherColumn && row === otherRow;
 }
 
-export function isBlocked(cell: Cell): boolean {
+export type TerrainKind = 'grass' | 'path' | 'decoration' | 'obstacle' | 'river' | 'outside';
+
+function pathTile([column, row]: Cell): Tile | undefined {
+  if (column === 5 && row >= 6 && row <= 10) return row === 8 ? Tile.Path : Tile.PathVertical;
+  if (row === 8 && column >= 6 && column <= 14) return column === 14 ? Tile.PathFoot : Tile.PathHorizontal;
+  if (row === 6 && column === 6) return Tile.PathEdge;
+}
+
+export function terrainAt(cell: Cell): TerrainKind {
   const [column, row] = cell;
-  if (row < 0 || row >= MAP_HEIGHT || column < 0 || column >= waterStarts[row]) return true;
-  if (column >= house[0] && column < house[0] + 5 && row >= house[1] && row < house[1] + 4) return true;
-  return sameCell(cell, chest) || plotCells.some((plot) => sameCell(cell, plot)) ||
-    trees.some((tree) => sameCell(cell, tree.cell)) ||
-    fences.some((fence) => sameCell(cell, fence.cell)) ||
-    decorations.some((prop) => prop.solid && sameCell(cell, prop.cell));
+  if (row < 0 || row >= MAP_HEIGHT || column < 0 || column >= MAP_WIDTH) return 'outside';
+  if (column >= waterStarts[row]) return 'river';
+  if (column >= house[0] && column < house[0] + 5 && row >= house[1] && row < house[1] + 4) return 'obstacle';
+  if (sameCell(cell, chest) || trees.some((tree) => sameCell(cell, tree.cell)) ||
+      fences.some((fence) => sameCell(cell, fence.cell))) return 'obstacle';
+  const prop = decorations.find((entry) => sameCell(cell, entry.cell));
+  if (prop) return prop.solid ? 'obstacle' : 'decoration';
+  return pathTile(cell) === undefined ? 'grass' : 'path';
+}
+
+export const TERRAIN = {
+  grass: { walkable: true, tillable: true, refillsWater: false },
+  path: { walkable: true, tillable: false, refillsWater: false },
+  decoration: { walkable: true, tillable: false, refillsWater: false },
+  obstacle: { walkable: false, tillable: false, refillsWater: false },
+  river: { walkable: false, tillable: false, refillsWater: true },
+  outside: { walkable: false, tillable: false, refillsWater: false },
+} satisfies Record<TerrainKind, { walkable: boolean; tillable: boolean; refillsWater: boolean }>;
+
+export function isBlocked(cell: Cell): boolean {
+  return !TERRAIN[terrainAt(cell)].walkable;
 }
 
 export function groundTile(column: number, row: number): Tile {
@@ -87,9 +109,8 @@ export function groundTile(column: number, row: number): Tile {
   const speckle = ((hash % 29) + 29) % 29;
   if (column === bank) return speckle % 3 === 0 ? Tile.BankReeds : Tile.Bank;
   if (column > bank) return speckle % 3 === 0 ? Tile.Ripples : Tile.Water;
-  if (column === 5 && row >= 6 && row <= 10) return row === 8 ? Tile.Path : Tile.PathVertical;
-  if (row === 8 && column >= 6 && column <= 14) return column === 14 ? Tile.PathFoot : Tile.PathHorizontal;
-  if (row === 6 && column === 6) return Tile.PathEdge;
+  const path = pathTile([column, row]);
+  if (path !== undefined) return path;
   if (speckle < 5) return Tile.GrassTuft;
   if (speckle < 8) return Tile.GrassFlowers;
   if (speckle < 14) return Tile.GrassFleck;

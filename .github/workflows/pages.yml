@@ -25,6 +25,7 @@ jobs:
           node-version: '24'
           cache: npm
       - run: npm ci
+      - run: npm test
       - run: npm run build
       - name: Check out the Pages publishing branch
         uses: actions/checkout@v6

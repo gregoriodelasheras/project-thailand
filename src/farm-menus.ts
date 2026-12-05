@@ -1,25 +1,20 @@
 import type { Command, Direction } from './controls';
-import { BAG_SLOTS, ITEMS, salesTotal, type Farm, type ItemId, type Stack } from './farm';
+import { BAG_SLOTS, HOTBAR_SLOTS, ITEMS, isSellable, salesTotal, type Farm, type Stack } from './farm';
+import { createInventorySlot } from './inventory-slot';
 import type { FarmMenu } from './farm-scene';
-import seedsUrl from './assets/turnip-seed.png';
-import turnipUrl from './assets/turnip.png';
-
-const BAG_COLUMNS = 4;
-const ICONS: Record<ItemId, string> = { 'turnip-seed': seedsUrl, turnip: turnipUrl };
 
 type MenuActions = {
   toggleInventory: () => void;
   close: () => void;
-  ship: (item: ItemId, quantity: number) => void;
+  ship: (item: Stack['item'], quantity: number) => void;
+  select: (index: number) => void;
+  move: (from: number, to: number) => void;
+  reset: () => void;
   wakeUp: () => void;
 };
 
 function coins(amount: number): string {
   return amount + ' monedas';
-}
-
-function isSellable(stack: Stack | null | undefined): stack is Stack {
-  return stack != null && ITEMS[stack.item].price > 0;
 }
 
 export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
@@ -36,6 +31,8 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   const nightEmpty = dialog.querySelector<HTMLElement>('#night-empty')!;
   const nightSales = dialog.querySelector<HTMLTableElement>('#night-sales')!;
   const nightTotal = dialog.querySelector<HTMLElement>('#night-total')!;
+  const resetDetails = dialog.querySelector<HTMLElement>('#reset-details')!;
+  const bagHelp = dialog.querySelector<HTMLElement>('#bag-help')!;
   const closeButton = dialog.querySelector<HTMLButtonElement>('#menu-close')!;
   const confirmButton = dialog.querySelector<HTMLButtonElement>('#menu-confirm')!;
 
@@ -43,48 +40,36 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   let menu: FarmMenu = 'world';
   let selectedSlot = 0;
   let wholeStack = false;
+  let markedSlot: number | undefined;
 
   const slots = Array.from({ length: BAG_SLOTS }, (_, index) => {
-    const button = document.createElement('button');
-    button.className = 'bag-slot';
-    button.type = 'button';
-    button.dataset.slot = String(index + 1);
-
-    const image = document.createElement('img');
-    image.alt = '';
-    image.width = image.height = 28;
-    const name = document.createElement('span');
-    name.className = 'slot-name';
-    const quantity = document.createElement('span');
-    quantity.className = 'slot-quantity';
-    button.append(image, name, quantity);
-    grid.append(button);
-
-    button.addEventListener('click', () => {
-      selectSlot(index);
-    });
-
-    return { button, image, name, quantity };
+    const slot = createInventorySlot(index);
+    grid.append(slot.button);
+    slot.button.addEventListener('click', () => selectSlot(index));
+    return slot;
   });
 
   function renderSlots(current: Farm): void {
     const shipping = menu === 'shipping';
     grid.classList.toggle('sale-grid', shipping);
     grid.setAttribute('aria-label', shipping ? 'Productos vendibles' : 'Espacios de la mochila');
-    slots.forEach(({ button, image, name, quantity }, index) => {
-      const stack = current.inventory[index];
-      button.hidden = shipping && !isSellable(stack);
-      button.classList.toggle('empty-slot', stack === null);
-      button.setAttribute('aria-pressed', String(index === selectedSlot));
-      image.hidden = !stack;
-      if (stack) image.src = ICONS[stack.item];
-      name.textContent = stack ? ITEMS[stack.item].name : 'Vacío';
-      quantity.textContent = stack ? String(stack.count) : '';
-      quantity.hidden = !stack;
-      button.setAttribute('aria-label', stack
-        ? ITEMS[stack.item].name + ', cantidad ' + stack.count
-        : 'Espacio ' + (index + 1) + ', vacío');
+    slots.forEach(({ button, render }, index) => {
+      const item = current.inventory[index];
+      button.hidden = shipping && !isSellable(item);
+      button.classList.toggle('is-marked', !shipping && index === markedSlot);
+      button.classList.toggle('is-equipped', !shipping && index === current.selectedSlot);
+      render(item, index === selectedSlot);
     });
+  }
+
+  function renderBag(current: Farm): void {
+    renderSlots(current);
+    const marked = markedSlot !== undefined;
+    bagHelp.textContent = marked
+      ? 'Selecciona un destino y confirma para intercambiar.'
+      : 'Los cuatro primeros espacios forman la barra rápida.';
+    confirmButton.textContent = marked ? 'Intercambiar' : 'Mover';
+    confirmButton.disabled = !marked && !current.inventory[selectedSlot];
   }
 
   function renderShipping(current: Farm): void {
@@ -133,39 +118,54 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
 
   function update(current: Farm, nextMenu: FarmMenu): void {
     const changed = menu !== nextMenu;
+    const previousEquipped = farm?.selectedSlot;
     farm = current;
     menu = nextMenu;
     dialog.hidden = menu === 'world';
     if (dialog.hidden) return;
 
     if (changed) {
-      selectedSlot = 0;
+      selectedSlot = menu === 'inventory' ? current.selectedSlot : 0;
       wholeStack = false;
+      markedSlot = undefined;
     }
 
     const shipping = menu === 'shipping';
     const night = menu === 'night';
+    const reset = menu === 'reset';
+    const inventory = menu === 'inventory';
+    if (!changed && inventory && markedSlot === undefined && farm.selectedSlot !== previousEquipped) {
+      selectedSlot = farm.selectedSlot;
+    }
     if (shipping && !isSellable(current.inventory[selectedSlot])) {
       selectedSlot = current.inventory.findIndex(isSellable);
       wholeStack = false;
     }
     dialog.dataset.menu = menu;
-    grid.hidden = night;
-    capacity.hidden = menu !== 'inventory';
+    grid.hidden = night || reset;
+    capacity.hidden = !inventory;
+    bagHelp.hidden = !inventory;
     capacity.textContent = current.inventory.filter(Boolean).length + '/' + BAG_SLOTS;
     saleDetails.hidden = !shipping;
     nightDetails.hidden = !night;
+    resetDetails.hidden = !reset;
     closeButton.hidden = night;
     unitButton.hidden = stackButton.hidden = !shipping;
-    confirmButton.hidden = !shipping && !night;
+    confirmButton.hidden = false;
     confirmButton.disabled = false;
 
     if (night) {
       renderNight(current);
-    } else {
-      title.textContent = shipping ? 'Baúl de ventas' : 'Mochila';
+    } else if (reset) {
+      title.textContent = 'Reiniciar partida';
+      confirmButton.textContent = 'Reiniciar';
+    } else if (shipping) {
+      title.textContent = 'Baúl de ventas';
       renderSlots(current);
-      if (shipping) renderShipping(current);
+      renderShipping(current);
+    } else {
+      title.textContent = 'Mochila';
+      renderBag(current);
     }
 
     if (changed) panel.scrollTop = 0;
@@ -176,12 +176,17 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   }
 
   function selectSlot(index: number): void {
-    if (!farm || index === selectedSlot || menu === 'world' || menu === 'night') return;
+    if (!farm || index === selectedSlot || (menu !== 'inventory' && menu !== 'shipping')) return;
     if (menu === 'shipping' && !isSellable(farm.inventory[index])) return;
     selectedSlot = index;
     wholeStack = false;
-    renderSlots(farm);
-    if (menu === 'shipping') renderShipping(farm);
+    if (menu === 'shipping') {
+      renderSlots(farm);
+      renderShipping(farm);
+    } else {
+      if (markedSlot === undefined && index < HOTBAR_SLOTS) actions.select(index);
+      renderBag(farm);
+    }
   }
 
   function setQuantity(stack: boolean): void {
@@ -193,9 +198,22 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
   function confirm(): void {
     if (menu === 'night') {
       actions.wakeUp();
+    } else if (menu === 'reset') {
+      actions.reset();
     } else if (menu === 'shipping') {
       const stack = farm?.inventory[selectedSlot];
       if (isSellable(stack)) actions.ship(stack.item, wholeStack ? stack.count : 1);
+    } else if (menu === 'inventory' && farm) {
+      if (markedSlot === undefined) {
+        if (!farm.inventory[selectedSlot]) return;
+        markedSlot = selectedSlot;
+        renderBag(farm);
+      } else {
+        const source = markedSlot;
+        markedSlot = undefined;
+        actions.move(source, selectedSlot);
+        if (selectedSlot < HOTBAR_SLOTS) actions.select(selectedSlot);
+      }
     }
   }
 
@@ -209,30 +227,32 @@ export function createFarmMenus(dialog: HTMLDivElement, actions: MenuActions) {
     switch (button) {
       case 'a': confirm(); break;
       case 'b': actions.close(); break;
-      case 'x': setQuantity(false); break;
-      case 'y': setQuantity(true); break;
     }
     return true;
   }
 
   function navigate(direction: Direction): boolean {
     if (menu === 'world') return false;
-    if (menu === 'night' || !farm) return true;
+    if (menu === 'night' || menu === 'reset' || !farm) return true;
 
     let next = selectedSlot;
     if (menu === 'shipping') {
       const available = farm.inventory.flatMap((stack, index) => isSellable(stack) ? [index] : []);
       if (available.length === 0) return true;
-      const offset = direction === 'up' || direction === 'left' ? -1 : 1;
+      if (direction === 'left' || direction === 'right') {
+        setQuantity(direction === 'right');
+        return true;
+      }
+      const offset = direction === 'up' ? -1 : 1;
       const position = available.indexOf(selectedSlot) + offset;
       next = available[Math.max(0, Math.min(position, available.length - 1))];
     } else {
-      const column = selectedSlot % BAG_COLUMNS;
+      const column = selectedSlot % HOTBAR_SLOTS;
       switch (direction) {
         case 'left': if (column > 0) next -= 1; break;
-        case 'right': if (column < BAG_COLUMNS - 1) next += 1; break;
-        case 'up': if (selectedSlot >= BAG_COLUMNS) next -= BAG_COLUMNS; break;
-        case 'down': if (selectedSlot + BAG_COLUMNS < BAG_SLOTS) next += BAG_COLUMNS; break;
+        case 'right': if (column < HOTBAR_SLOTS - 1) next += 1; break;
+        case 'up': if (selectedSlot >= HOTBAR_SLOTS) next -= HOTBAR_SLOTS; break;
+        case 'down': if (selectedSlot + HOTBAR_SLOTS < BAG_SLOTS) next += HOTBAR_SLOTS; break;
       }
     }
 

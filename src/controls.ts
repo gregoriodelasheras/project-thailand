@@ -23,13 +23,14 @@ export class Controls {
   private enabled = true;
   private held = new Map<string | number, Direction>();
   private pendingDirection?: Direction;
-  private pendingAction = false;
+  private pendingAction?: 'a' | 'y';
   private directionButtons = new Map<HTMLButtonElement, Direction>();
 
   constructor(
     touch: HTMLElement,
     private onCommand: (command: Command) => boolean,
     private onMenuDirection: (direction: Direction) => boolean,
+    private onHotbarSelect: (index: number) => boolean,
   ) {
     for (const button of touch.querySelectorAll<HTMLButtonElement>('[data-direction]')) {
       const direction = button.dataset.direction as Direction;
@@ -82,6 +83,11 @@ export class Controls {
         return;
       }
 
+      if (/^Digit[1-4]$/.test(event.code) && !event.repeat && this.onHotbarSelect(Number(event.code.at(-1)) - 1)) {
+        event.preventDefault();
+        return;
+      }
+
       const command = commands.get(event.code);
       const nativeAction = target instanceof HTMLElement && target.matches('button:not([data-slot]), a');
       if (command && !(command === 'a' && nativeAction)) {
@@ -108,16 +114,16 @@ export class Controls {
     return direction;
   }
 
-  takeAction(): boolean {
+  takeAction(): 'a' | 'y' | undefined {
     const action = this.pendingAction;
-    this.pendingAction = false;
+    this.pendingAction = undefined;
     return action;
   }
 
   clear(): void {
     this.held.clear();
     this.pendingDirection = undefined;
-    this.pendingAction = false;
+    this.pendingAction = undefined;
     this.updateButtons();
   }
 
@@ -129,7 +135,7 @@ export class Controls {
   }
 
   private command(command: Command): void {
-    if (!this.onCommand(command) && command === 'a') this.pendingAction = true;
+    if (!this.onCommand(command) && (command === 'a' || command === 'y')) this.pendingAction = command;
   }
 
   private release(id: string | number): void {

@@ -1,9 +1,14 @@
 import Phaser from 'phaser';
 import { Controls, steps, type Direction } from './controls';
-import { deposit, newFarm, plotAction, sleep, workPlot, type Farm, type ItemId } from './farm';
+import {
+  cellKey, cycleHotbar, deposit, harvest, isMature, newFarm, previewUse, selectHotbar, sleep, swapSlots, useSelected,
+  type Farm, type FarmEffect, type Soil, type Stack,
+} from './farm';
+import type { Checkpoint } from './checkpoint';
+import { playFarmSound } from './farm-audio';
 import {
   TILE_SIZE, MAP_HEIGHT, MAP_WIDTH, Tile, chest, decorations, door, fences, groundTile, house,
-  isBlocked, plotCells, sameCell, spawn, trees, type Cell,
+  isBlocked, sameCell, spawn, terrainAt, trees, type Cell,
 } from './map';
 import tilesUrl from './assets/tiles.png';
 import protagonistUrl from './assets/protagonist.png';
@@ -12,25 +17,24 @@ import oakUrl from './assets/oak.png';
 import pineUrl from './assets/pine.png';
 import turnipUrl from './assets/turnip.png';
 import chestUrl from './assets/shipping-chest.png';
+import hoeUrl from './assets/hoe.png';
+import canUrl from './assets/watering-can.png';
 
 const frames: Record<Direction, number> = { down: 0, left: 3, right: 6, up: 9 };
-const artForPlot = (plot: Farm['plots'][number]): Tile => {
-  switch (plot.kind) {
-    case 'grass': return Tile.Fallow;
-    case 'tilled': return Tile.Tilled;
-    case 'ready': return Tile.Turnip;
-    case 'sown':
-      if (plot.growth) return plot.watered ? Tile.WetSprout : Tile.Sprout;
-      return plot.watered ? Tile.WetSeeds : Tile.Seeds;
-  }
+const artForSoil = (soil: Soil): Tile => {
+  if (!soil.crop) return Tile.Tilled;
+  if (isMature(soil)) return Tile.Turnip;
+  if (soil.crop.growth > 0) return soil.watered ? Tile.WetSprout : Tile.Sprout;
+  return soil.watered ? Tile.WetSeeds : Tile.Seeds;
 };
 
-export type FarmMenu = 'world' | 'inventory' | 'shipping' | 'night';
+export type FarmMenu = 'world' | 'inventory' | 'shipping' | 'night' | 'reset';
 export type FarmView = { farm: Farm; menu: FarmMenu; prompt: string; announcement?: string };
-type Target =
-  | { cell: Cell; type: 'door' }
-  | { cell: Cell; type: 'chest' }
-  | { cell: Cell; type: 'plot'; index: number };
+type Lifecycle = {
+  initial?: Checkpoint;
+  ready: () => void;
+  checkpoint: (value: Checkpoint, replacing: boolean) => void;
+};
 
 export class FarmScene extends Phaser.Scene {
   private farm = newFarm();
@@ -45,13 +49,14 @@ export class FarmScene extends Phaser.Scene {
   private scenery!: Phaser.GameObjects.Container;
   private sceneryColumns = -1;
   private sceneryRows = -1;
-  private plotSprites: Phaser.GameObjects.Image[] = [];
+  private soilSprites = new Map<string, Phaser.GameObjects.Image>();
+  private renderedSoil?: Farm['soil'];
   private effects = new Set<Phaser.GameObjects.GameObject>();
 
   constructor(
     private controls: Controls,
     private updateView: (view: FarmView) => void,
-    private onReady: () => void,
+    private lifecycle: Lifecycle,
   ) {
     super('farm');
   }
@@ -64,6 +69,8 @@ export class FarmScene extends Phaser.Scene {
     this.load.image('pine', pineUrl);
     this.load.image('turnip', turnipUrl);
     this.load.image('chest', chestUrl);
+    this.load.image('hoe', hoeUrl);
+    this.load.image('watering-can', canUrl);
   }
 
   create(): void {
@@ -89,7 +96,6 @@ export class FarmScene extends Phaser.Scene {
       },
     });
 
-    this.plotSprites = plotCells.map((cell) => this.addTile(cell, Tile.Fallow));
     for (const prop of [...decorations, ...fences]) {
       this.addTile(prop.cell, prop.tile).setDepth(this.feet(prop.cell) - 2);
     }
@@ -112,8 +118,8 @@ export class FarmScene extends Phaser.Scene {
     this.events.once(Phaser.Scenes.Events.SHUTDOWN, () => {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.frameWorld, this);
     });
-    this.reset();
-    this.onReady();
+    this.restore(this.lifecycle.initial ?? { farm: this.farm, cell: spawn, direction: 'down' });
+    this.lifecycle.ready();
   }
 
   update(time: number): void {
@@ -124,20 +130,34 @@ export class FarmScene extends Phaser.Scene {
     }
     if (time < this.nextMoveAt) return;
 
-    if (this.controls.takeAction()) this.act();
-    if (this.menu !== 'world') return;
+    const action = this.controls.takeAction();
+    if (action) this.act(action);
+    if (this.menu !== 'world' || time < this.nextMoveAt) return;
 
     const direction = this.controls.takeDirection();
     if (direction) this.move(direction, time);
   }
 
+  requestReset(): void {
+    if (this.player && this.menu === 'world') this.openMenu('reset');
+  }
+
   reset(): void {
-    if (!this.player) return;
+    if (this.menu !== 'reset') return;
+    this.restore({ farm: newFarm(), cell: spawn, direction: 'down' });
+    this.saveCheckpoint(true);
+  }
+
+  saveCheckpoint(replacing = false): void {
+    this.lifecycle.checkpoint({ farm: this.farm, cell: this.cell, direction: this.direction }, replacing);
+  }
+
+  private restore(checkpoint: Checkpoint): void {
     this.controls.clear();
-    this.farm = newFarm();
+    this.farm = checkpoint.farm;
     this.menu = 'world';
-    this.cell = spawn;
-    this.direction = 'down';
+    this.cell = checkpoint.cell;
+    this.direction = checkpoint.direction;
     this.nextMoveAt = 0;
     this.dawnUntil = 0;
     this.foot = 1;
@@ -148,9 +168,9 @@ export class FarmScene extends Phaser.Scene {
       effect.destroy();
     }
     this.effects.clear();
-    this.player.setPosition(spawn[0] * TILE_SIZE + TILE_SIZE / 2, this.feet(spawn))
-      .setDepth(this.feet(spawn)).setFrame(frames.down);
-    this.refresh('Día 1. Tienes seis semillas.');
+    this.player.setPosition(this.cell[0] * TILE_SIZE + TILE_SIZE / 2, this.feet(this.cell))
+      .setDepth(this.feet(this.cell)).setFrame(frames[this.direction]);
+    this.refresh();
   }
 
   toggleInventory(): void {
@@ -159,10 +179,36 @@ export class FarmScene extends Phaser.Scene {
   }
 
   closeMenu(): void {
-    if (this.menu === 'inventory' || this.menu === 'shipping') this.openMenu('world');
+    if (this.menu === 'inventory' || this.menu === 'shipping' || this.menu === 'reset') this.openMenu('world');
   }
 
-  ship(item: ItemId, quantity: number): void {
+  selectInventory(index: number): boolean {
+    if (this.menu !== 'world' && this.menu !== 'inventory') return false;
+    const updated = selectHotbar(this.farm, index);
+    if (updated !== this.farm) {
+      this.farm = updated;
+      this.refresh();
+    }
+    return true;
+  }
+
+  cycleInventory(direction: 1 | -1): boolean {
+    if (this.menu !== 'world') return false;
+    const updated = cycleHotbar(this.farm, direction);
+    if (updated !== this.farm) {
+      this.farm = updated;
+      this.refresh();
+    }
+    return true;
+  }
+
+  moveInventory(from: number, to: number): void {
+    if (this.menu !== 'inventory') return;
+    this.farm = swapSlots(this.farm, from, to);
+    this.refresh();
+  }
+
+  ship(item: Stack['item'], quantity: number): void {
     if (this.menu !== 'shipping') return;
     const updated = deposit(this.farm, item, quantity);
     if (updated === this.farm) return;
@@ -174,6 +220,7 @@ export class FarmScene extends Phaser.Scene {
     if (this.menu !== 'night') return;
     const previousCoins = this.farm.coins;
     this.farm = sleep(this.farm, this.farm.day);
+    this.saveCheckpoint();
     this.dawnUntil = this.time.now + 280;
     this.cameras.main.fadeIn(280, 24, 46, 57);
     const received = this.farm.coins - previousCoins;
@@ -229,14 +276,6 @@ export class FarmScene extends Phaser.Scene {
     return [this.cell[0] + dx, this.cell[1] + dy];
   }
 
-  private target(): Target | undefined {
-    const cell = this.ahead();
-    if (sameCell(cell, door)) return { cell, type: 'door' };
-    if (sameCell(cell, chest)) return { cell, type: 'chest' };
-    const index = plotCells.findIndex((plot) => sameCell(cell, plot));
-    if (index >= 0) return { cell, type: 'plot', index };
-  }
-
   private move(direction: Direction, time: number): void {
     this.direction = direction;
     const next = this.ahead();
@@ -261,42 +300,49 @@ export class FarmScene extends Phaser.Scene {
     this.refresh();
   }
 
-  private act(): void {
-    const target = this.target();
-    if (!target) {
-      this.refresh('Ponte frente a una parcela, la puerta o el baúl de ventas.');
-      return;
-    }
-
-    if (target.type === 'door') {
-      this.openMenu('night');
-      return;
-    }
-
-    if (target.type === 'chest') {
-      this.openMenu('shipping');
-      return;
-    }
-
-    const result = workPlot(this.farm, target.index);
-    if (result.farm !== this.farm) {
-      const prior = this.farm.plots[target.index].kind;
-      const [column, row] = target.cell;
-      const x = (column + 0.5) * TILE_SIZE;
-      const y = (row + 0.5) * TILE_SIZE;
-      if (prior === 'ready') {
-        this.fadeEffect(this.add.image(x, y, 'turnip').setDepth(260), 330);
-      } else {
-        const color = prior === 'sown' ? 0x8de0f0 : 0xffd985;
-        for (let i = -1; i <= 1; i += 1) {
-          const particle = this.add.rectangle(x + i * 4, y, 2, 2, color).setDepth(260);
-          this.fadeEffect(particle, 235 + Math.abs(i) * 40);
-        }
+  private act(command: 'a' | 'y'): void {
+    const cell = this.ahead();
+    if (command === 'a') {
+      if (sameCell(cell, door)) {
+        this.openMenu('night');
+        return;
+      }
+      if (sameCell(cell, chest)) {
+        this.openMenu('shipping');
+        return;
       }
     }
 
+    const result = command === 'a' ? harvest(this.farm, cell) : useSelected(this.farm, cell);
     this.farm = result.farm;
+    if (result.effect) this.showEffect(result.effect, cell);
     this.refresh(result.message);
+  }
+
+  private showEffect(effect: FarmEffect, [column, row]: Cell): void {
+    playFarmSound(effect);
+    const x = (column + 0.5) * TILE_SIZE;
+    const y = (row + 0.5) * TILE_SIZE;
+    if (effect === 'harvest') {
+      this.fadeEffect(this.add.image(x, y, 'turnip').setDepth(260), 330);
+      return;
+    }
+
+    if (effect !== 'plant') {
+      const isHoe = effect === 'hoe';
+      const icon = this.add.image(x, y - 4, isHoe ? 'hoe' : 'watering-can').setDepth(260);
+      const [dx] = steps[this.direction];
+      icon.setFlipX(dx < 0).setAngle(isHoe ? -40 : 15);
+      this.tweens.add({ targets: icon, angle: isHoe ? 25 : 55, duration: 160 });
+      this.fadeEffect(icon, 230);
+      this.nextMoveAt = this.time.now + 170;
+    }
+
+    const color = effect === 'water' || effect === 'refill' ? 0x8de0f0 : 0xffd985;
+    for (let i = -1; i <= 1; i += 1) {
+      const particle = this.add.rectangle(x + i * 4, y + 2, 2, 2, color).setDepth(260);
+      this.fadeEffect(particle, 235 + Math.abs(i) * 40);
+    }
   }
 
   private fadeEffect(effect: Phaser.GameObjects.Image | Phaser.GameObjects.Rectangle, duration: number): void {
@@ -313,25 +359,47 @@ export class FarmScene extends Phaser.Scene {
     });
   }
 
+  private renderSoil(): void {
+    if (this.renderedSoil === this.farm.soil) return;
+    for (const [key, sprite] of this.soilSprites) {
+      if (this.farm.soil[key]) continue;
+      sprite.destroy();
+      this.soilSprites.delete(key);
+    }
+    for (const [key, soil] of Object.entries(this.farm.soil)) {
+      if (!soil || this.renderedSoil?.[key] === soil) continue;
+      const frame = artForSoil(soil);
+      const [column, row] = key.split(',').map(Number);
+      const sprite = this.soilSprites.get(key) ?? this.addTile([column, row], frame).setDepth(1);
+      sprite.setFrame(frame);
+      if (soil.watered && !soil.crop) sprite.setTint(0x91a6bf);
+      else sprite.clearTint();
+      this.soilSprites.set(key, sprite);
+    }
+    this.renderedSoil = this.farm.soil;
+  }
+
   private refresh(announcement?: string): void {
-    this.farm.plots.forEach((plot, index) => this.plotSprites[index].setFrame(artForPlot(plot)));
+    this.renderSoil();
     this.marker.clear();
 
-    const target = this.target();
-    let prompt = 'Acércate a una parcela o al baúl de ventas.';
-    if (target) {
-      const [column, row] = target.cell;
-      const x = column * TILE_SIZE + 1;
-      const y = row * TILE_SIZE + 1;
-      this.marker.setDepth(this.feet(target.cell) + 0.5);
-      this.marker.lineStyle(1, 0xffec8d).strokeRect(x + 0.5, y + 0.5, TILE_SIZE - 3, TILE_SIZE - 3);
-      switch (target.type) {
-        case 'door': prompt = 'Dormir'; break;
-        case 'chest': prompt = 'Abrir baúl de ventas'; break;
-        case 'plot': prompt = plotAction(this.farm, target.index); break;
-      }
+    const cell = this.ahead();
+    const [column, row] = cell;
+    const use = previewUse(this.farm, cell);
+    let interact: string | undefined;
+    if (sameCell(cell, door)) interact = 'Dormir';
+    else if (sameCell(cell, chest)) interact = 'Abrir baúl de ventas';
+    else if (isMature(this.farm.soil[cellKey(cell)])) interact = 'Cosechar';
+
+    if (terrainAt(cell) !== 'outside') {
+      const x = column * TILE_SIZE + 1.5;
+      const y = row * TILE_SIZE + 1.5;
+      this.marker.setDepth(this.feet(cell) + 0.5);
+      this.marker.lineStyle(1, interact || use.ok ? 0xffec8d : 0xd4e3c2)
+        .strokeRect(x, y, TILE_SIZE - 3, TILE_SIZE - 3);
     }
 
+    const prompt = interact ? 'A · ' + interact : use.ok ? 'Y · ' + use.label : use.message;
     this.updateView({ farm: this.farm, menu: this.menu, prompt, announcement });
   }
 }
