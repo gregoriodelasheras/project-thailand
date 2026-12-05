@@ -4,11 +4,11 @@
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
     <meta name="theme-color" content="#73b9eb" />
-    <meta name="description" content="Suruyin Moon, una demo de granja en pixel art. Siembra, riega y recoge tus primeros nabos." />
+    <meta name="description" content="Suruyin Moon, una demo de granja en pixel art. Cultiva, recolecta materiales y pesca junto al río." />
     <link rel="icon" type="image/png" href="/project-thailand/assets/turnip-CjE3Gv1e.png" />
     <title>Suruyin Moon</title>
-    <script type="module" crossorigin src="/project-thailand/assets/index-Cof-Lt4E.js"></script>
-    <link rel="stylesheet" crossorigin href="/project-thailand/assets/index-Db2_FuM9.css">
+    <script type="module" crossorigin src="/project-thailand/assets/index-wfuum0RR.js"></script>
+    <link rel="stylesheet" crossorigin href="/project-thailand/assets/index-CfmRBbUd.css">
   </head>
   <body>
     <main id="game-shell" class="game-shell">
@@ -26,8 +26,8 @@
             <h1 class="wordmark">Suruyin Moon</h1>
             <dl class="stats" aria-label="Estado de la partida">
               <div>
-                <dt>Día</dt>
-                <dd id="day">1</dd>
+                <dt id="farm-clock">06:00</dt>
+                <dd id="farm-date">Primavera · Día 1 · Año 1</dd>
               </div>
               <div>
                 <dt>Semillas</dt>
@@ -54,12 +54,12 @@
                 <meter id="water" min="0" aria-label="Agua"></meter>
               </label>
             </div>
-            <p id="prompt" class="prompt">Acércate a una parcela.</p>
+            <p id="prompt" class="prompt">Equipa una herramienta para empezar.</p>
             <p id="save-status" class="prompt save-status" role="status" hidden></p>
           </header>
 
-          <p id="game-goal" class="sr-only">Cultiva nabos, guárdalos en la mochila y véndelos en el baúl junto a la casa.</p>
-          <p class="key-guide"><span><kbd>WASD</kbd> o <kbd>↑↓←→</kbd> Moverse</span><span><kbd>X</kbd> Cambiar · <kbd>Y</kbd> Usar</span><span><kbd>Espacio</kbd> Interactuar · <kbd>I</kbd> Mochila</span></p>
+          <p id="game-goal" class="sr-only">Cultiva, pesca y vende en el baúl junto a la casa. START abre la mochila y las estadísticas.</p>
+          <p class="key-guide"><span><kbd>WASD</kbd> o <kbd>↑↓←→</kbd> Moverse</span><span><kbd>X</kbd> Cambiar · <kbd>Y</kbd> Usar</span><span><kbd>Espacio</kbd> Interactuar · <kbd>I</kbd> Menú</span></p>
           <div class="hotbar">
             <div id="hotbar-slots" class="hotbar-slots" role="group" aria-label="Barra rápida"></div>
             <span id="hotbar-selection" class="hotbar-selection"></span>
@@ -73,6 +73,11 @@
               <h2 id="menu-title"></h2>
               <span id="bag-capacity" class="menu-chip" hidden></span>
             </div>
+            <div id="start-tabs" class="start-tabs" role="group" aria-label="Secciones del menú Start" hidden>
+              <button id="bag-tab" class="menu-button" type="button" aria-pressed="true">Mochila</button>
+              <button id="stats-tab" class="menu-button" type="button" aria-pressed="false">Estadísticas</button>
+            </div>
+            <dl id="player-stats" class="player-stats" hidden></dl>
             <div id="slot-grid" class="slot-grid" role="group" aria-label="Espacios de la mochila"></div>
             <p id="bag-help" class="menu-description" aria-live="polite" hidden></p>
             <div id="sale-details" hidden>
@@ -80,6 +85,7 @@
               <p id="sale-pending" class="menu-total" aria-live="polite"></p>
             </div>
             <div id="night-details" hidden>
+              <p id="forced-sleep" class="menu-description" hidden>Te dormiste a las 02:00.</p>
               <p id="night-empty" class="menu-description" hidden>Sin ventas</p>
               <table id="night-sales" class="receipt">
                 <thead>
@@ -107,11 +113,11 @@
             <button type="button" data-direction="down" aria-label="Abajo"><span aria-hidden="true"></span></button>
             <button type="button" data-direction="right" aria-label="Derecha"><span aria-hidden="true"></span></button>
           </div>
-          <button id="inventory-toggle" class="start-button" data-command="start" type="button" aria-label="START, mochila" aria-controls="farm-dialog" aria-expanded="false">START</button>
+          <button id="inventory-toggle" class="start-button" data-command="start" type="button" aria-label="START, menú de mochila y estadísticas" aria-controls="farm-dialog" aria-expanded="false">START</button>
           <div class="face-buttons" role="group" aria-label="Botones de acción">
-            <button type="button" data-command="x" aria-label="X, cambiar objeto">X</button>
+            <button type="button" data-command="x" aria-label="X, cambiar objeto o sección del menú">X</button>
             <button type="button" data-command="a" aria-label="A, interactuar o confirmar">A</button>
-            <button type="button" data-command="b" aria-label="B, cerrar">B</button>
+            <button type="button" data-command="b" aria-label="B, cerrar o recoger el sedal">B</button>
             <button type="button" data-command="y" aria-label="Y, usar objeto">Y</button>
           </div>
         </div>
