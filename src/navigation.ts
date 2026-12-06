@@ -52,7 +52,7 @@ export function findShore(from: Cell, target: Cell, damage: Damage, purpose: 're
   const seen = new Set([cellKey(target)]);
   let band = [target];
 
-  for (let distance = 0; distance <= 3 && band.length > 0; distance++) {
+  while (band.length > 0) {
     let best: { cell: Cell; path: Cell[] } | undefined;
     for (const cell of band) {
       const path = findPath(from, neighbors(cell), damage, map);

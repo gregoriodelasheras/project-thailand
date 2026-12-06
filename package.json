@@ -11,12 +11,14 @@
     "typecheck": "tsc --noEmit",
     "build": "npm run typecheck && vite build",
     "preview": "vite preview",
-    "test": "node --experimental-transform-types --test --test-isolation=none tests/*.test.mjs"
+    "test": "node --experimental-transform-types --test --test-isolation=none tests/*.test.mjs",
+    "test:browser": "node --experimental-transform-types --test tests/browser/*.test.mjs"
   },
   "dependencies": {
     "phaser": "4.2.1"
   },
   "devDependencies": {
+    "playwright": "1.62.1",
     "terser": "5.51.4",
     "typescript": "7.0.2",
     "vite": "8.4.1"

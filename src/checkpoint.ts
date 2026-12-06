@@ -1,6 +1,6 @@
 import { CROPS, ITEMS, MAX_ENERGY, cellKey, type Farm, type Soil } from './farm.ts';
 import { BALANCE } from './balance.ts';
-import { fieldCells, isBlocked, obstacles, spawn, terrainAt, TERRAIN, type Damage, type Location } from './map.ts';
+import { fieldCells, isBlocked, maps, obstacles, spawn, terrainAt, TERRAIN, type Damage, type Location } from './map.ts';
 
 export const SAVE_KEY = 'suruyin-moon.checkpoint';
 
@@ -54,7 +54,7 @@ function validCheckpoint(value: unknown): value is Checkpoint {
   if (!record(value) || !record(value.farm)) return false;
   const { farm, map, cell, direction } = value;
   if (map !== 'farm' && map !== 'cabin') return false;
-  if (!Array.isArray(cell) || cell.length !== 2 || !integer(cell[0], -1) || !integer(cell[1], 0) ||
+  if (!Array.isArray(cell) || cell.length !== 2 || !integer(cell[0], maps[map].left) || !integer(cell[1], 0) ||
       !validDamage(farm.damage) ||
       (direction !== 'up' && direction !== 'left' && direction !== 'down' && direction !== 'right')) return false;
 

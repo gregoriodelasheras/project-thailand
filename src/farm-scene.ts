@@ -2,6 +2,7 @@ import Phaser from 'phaser';
 import { BALANCE } from './balance';
 import { FarmClock, farmLight, formatDate } from './farm-time';
 import { advanceLine, castLine, reelLine, type Line } from './fishing';
+import { farmCameraScroll } from './farm-viewport';
 import { itemArt } from './item-art';
 import { resolvePoint, type ToolOrder, type WorldOrder } from './interaction';
 import { directionTo, findPath, findShore, neighbors } from './navigation';
@@ -13,7 +14,7 @@ import {
 import type { Checkpoint } from './checkpoint';
 import { playFarmSound } from './farm-audio';
 import {
-  TILE_SIZE, MAP_WIDTH, MAP_HEIGHT, Tile, bedside, chest, farmSceneryTile, furnishings, house, inMap,
+  TILE_SIZE, Tile, bedside, chest, furnishings, house, inMap,
   isBed, isBlocked, mapFrame, maps, obstacleAt, obstacles, portalAt, sameCell, spawn, tileAt, westExit,
   type Cell, type Location, type MapId,
 } from './map';
@@ -91,9 +92,6 @@ export class FarmScene extends Phaser.Scene {
   private foot = 1;
   private player!: Phaser.GameObjects.Sprite;
   private marker!: Phaser.GameObjects.Graphics;
-  private scenery!: Phaser.GameObjects.Container;
-  private sceneryColumns = -1;
-  private sceneryRows = -1;
   private soilSprites = new Map<string, Phaser.GameObjects.Image>();
   private renderedSoil?: Farm['soil'];
   private effects = new Set<Phaser.GameObjects.GameObject>();
@@ -165,8 +163,6 @@ export class FarmScene extends Phaser.Scene {
     this.obstacleSprites.clear();
     this.renderedSoil = undefined;
     this.renderedDamage = undefined;
-    this.sceneryColumns = -1;
-    this.sceneryRows = -1;
 
     if (this.map === 'cabin') {
       this.mapObjects.push(this.add.image(0, 0, 'cabin').setOrigin(0));
@@ -179,12 +175,9 @@ export class FarmScene extends Phaser.Scene {
     } else {
       this.renderFarm();
     }
-    this.frameWorld();
   }
 
   private renderFarm(): void {
-    this.scenery = this.add.container().setDepth(-1);
-    this.mapObjects.push(this.scenery);
     const { left, top, width, height } = maps.farm;
     for (let row = top; row < top + height; row++) {
       for (let column = left; column < left + width; column++) {
@@ -556,6 +549,7 @@ export class FarmScene extends Phaser.Scene {
     if (changeMap) this.renderMap();
     this.player.setPosition((this.cell[0] + .5) * TILE_SIZE, this.feet(this.cell))
       .setDepth(this.feet(this.cell)).setFrame(frames[this.direction]);
+    this.frameWorld();
     this.updateLight();
     this.refresh();
   }
@@ -683,34 +677,19 @@ export class FarmScene extends Phaser.Scene {
   private frameWorld(): void {
     const { width, height } = this.scale.gameSize;
     this.shade.setDisplaySize(width, height);
-    const { centerX, centerY } = mapFrame(this.map);
-    this.cameras.main.centerOn(centerX * TILE_SIZE, centerY * TILE_SIZE);
     this.cameras.main.setBackgroundColor(this.map === 'cabin' ? '#242c2c' : '#81a758');
-    if (this.map === 'cabin' || !this.scenery) return;
-
-    const columns = Math.max(1, Math.ceil((width / TILE_SIZE - MAP_WIDTH) / 2));
-    const rows = Math.max(1, Math.ceil((height / TILE_SIZE - MAP_HEIGHT) / 2));
-    if (columns === this.sceneryColumns && rows === this.sceneryRows) return;
-
-    this.sceneryColumns = columns;
-    this.sceneryRows = rows;
-    this.scenery.removeAll(true);
-    for (let row = -rows; row < MAP_HEIGHT + rows; row++) {
-      for (let column = -columns; column < MAP_WIDTH + columns; column++) {
-        const cell: Cell = [column, row];
-        if (!inMap(cell, 'farm')) this.scenery.add(this.addTile(cell, farmSceneryTile(cell)));
-      }
+    if (this.map === 'farm') {
+      this.followFarmPlayer();
+    } else {
+      const { centerX, centerY } = mapFrame('cabin');
+      this.cameras.main.centerOn(centerX * TILE_SIZE, centerY * TILE_SIZE);
     }
+  }
 
-    // Keep the original woodland scenery behind the fence and clear of its opening.
-    for (let column = -2; column >= -columns - 1; column -= 3) {
-      for (let row = Math.abs(column) % 4; row < MAP_HEIGHT; row += 5) {
-        if (Math.abs(row - westExit.cell[1]) <= 2) continue;
-        const kind = (row - column) % 2 === 0 ? 'pine' : 'oak';
-        this.scenery.add(this.add.image((column + .5) * TILE_SIZE, this.feet([column, row]) + 2, kind)
-          .setOrigin(.5, 1));
-      }
-    }
+  private followFarmPlayer(): void {
+    const { width, height } = this.scale.gameSize;
+    const { x, y } = farmCameraScroll(width, height, this.player.x, this.player.y - 12);
+    this.cameras.main.setScroll(x, y);
   }
 
   private ahead(): Cell {
@@ -741,7 +720,10 @@ export class FarmScene extends Phaser.Scene {
         x: next[0] * TILE_SIZE + TILE_SIZE / 2,
         y: this.feet(next),
         duration: 110,
-        onUpdate: () => this.player.setDepth(this.player.y),
+        onUpdate: () => {
+          this.player.setDepth(this.player.y);
+          if (this.map === 'farm') this.followFarmPlayer();
+        },
         onComplete: () => this.player.setFrame(frames[direction]),
       });
     }

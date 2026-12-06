@@ -8,7 +8,7 @@ type Gesture = {
 };
 
 type WorldPointerActions = {
-  start: () => 'navigate' | 'consumed' | undefined;
+  start: (point: Point) => 'navigate' | 'consumed' | undefined;
   tap: (point: Point) => void;
   follow: (point?: Point) => void;
   cancel: () => void;
@@ -38,12 +38,12 @@ export function bindWorldPointer(surface: HTMLElement, actions: WorldPointerActi
 
   surface.addEventListener('pointerdown', (event) => {
     if (active || !event.isPrimary || event.button !== 0) return;
-    const mode = actions.start();
+    const point = pointFor(event);
+    const mode = actions.start(point);
     if (!mode) return;
     event.preventDefault();
     surface.focus({ preventScroll: true });
     surface.setPointerCapture(event.pointerId);
-    const point = pointFor(event);
     const gesture: Gesture = { id: event.pointerId, start: point, point, mode: mode === 'navigate' ? 'pending' : 'consumed' };
     active = gesture;
     if (gesture.mode === 'pending') {
@@ -74,5 +74,10 @@ export function bindWorldPointer(surface: HTMLElement, actions: WorldPointerActi
   surface.addEventListener('pointercancel', interrupted);
   surface.addEventListener('lostpointercapture', interrupted);
   surface.addEventListener('contextmenu', (event) => event.preventDefault());
-  return cancel;
+  return {
+    cancel,
+    refreshFollow: () => {
+      if (active?.mode === 'follow') follow(active);
+    },
+  };
 }

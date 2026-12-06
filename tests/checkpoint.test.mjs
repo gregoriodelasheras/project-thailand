@@ -38,7 +38,7 @@ test('checkpoint restores the previous dawn and round-trips cultivated soil and 
   assert.equal(loaded.value.map, 'cabin');
 });
 
-test('a day-three save keeps its progress and position at the west path endpoint', () => {
+test('a day-three save keeps its progress and position at the former west gate', () => {
   const { store, data } = memoryStore();
   const farm = { ...newFarm(), day: 3, coins: 42, damage: { 'tree@1,8': 3 }, soil: { '7,9': { watered: false } } };
   const checkpoint = { ...spawn, farm, cell: [-1, 7] };
@@ -52,6 +52,14 @@ test('a day-three save keeps its progress and position at the west path endpoint
   assert.equal(formatHour(clock.minute), '06:00');
   assert.deepEqual(store.load(), { kind: 'saved', value: checkpoint });
   assert.equal(data.get(SAVE_KEY), raw);
+});
+
+test('negative farm coordinates and relocated resource IDs survive an unchanged checkpoint format', () => {
+  const { store } = memoryStore();
+  const farm = { ...newFarm(), day: 3, damage: { 'tree@15,3': 3, 'branch@2,5': 1, 'log@6,13': 1, 'tree@5,13': 2 } };
+  const checkpoint = { ...spawn, farm, cell: [-8, 7] };
+  assert.equal(store.save(checkpoint), true);
+  assert.deepEqual(store.load(), { kind: 'saved', value: checkpoint });
 });
 
 test('corrupt or unsupported data survives reads, and unavailable storage is recoverable', () => {

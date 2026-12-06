@@ -41,7 +41,7 @@ test('mature crops and other interactions take priority over the selected manual
 
 test('water only uses the manually selected can or rod', () => {
   const farm = newFarm();
-  const water = [17, 8];
+  const water = [24, 8];
   assert.equal(resolvePoint(farm, water).kind, 'ignore');
   for (const [slot, item] of [[1, 'watering-can'], [3, 'rod']]) {
     assert.deepEqual(resolvePoint(selectHotbar(farm, slot), water),

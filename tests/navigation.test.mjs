@@ -20,12 +20,12 @@ test('A* takes the shortest cardinal route around an obstacle and reuses cleared
 });
 
 test('the west path ends at an accessible threshold and only the cabin door is a portal', () => {
-  const expected = Array.from({ length: 9 }, (_, column) => [column, 7]);
+  const expected = Array.from({ length: 16 }, (_, column) => [column - 7, 7]);
   assert.deepEqual(findPath(westExit.cell, [doorstep], {}), expected);
   assert.equal(directionTo(doorstep, door), 'up');
   assert.equal(findPath(doorstep, [door], {}), undefined);
-  assert.equal(findPath(westExit.cell, [[-2, 7]], {}), undefined);
-  assert.deepEqual(findPath([0, 7], [westExit.cell], {}), [westExit.cell]);
+  assert.equal(findPath(westExit.cell, [[-9, 7]], {}), undefined);
+  assert.deepEqual(findPath([-7, 7], [westExit.cell], {}), [westExit.cell]);
   assert.equal(portalAt('farm', westExit.cell), undefined);
   assert.deepEqual(Object.keys(maps), ['farm', 'cabin']);
   assert.deepEqual(portalAt('farm', door), {
@@ -66,14 +66,39 @@ test('the cabin has a route from the exit to the bed around solid furniture', ()
 
 test('the pier leads to its fishing tile and other reachable banks stay available', () => {
   const from = [14, 8];
-  assert.equal(findShore(from, [17, 10], {}, 'refillsWater'), undefined, 'boards are not water');
-  const pier = findShore(from, [18, 10], {}, 'fishable');
-  assert.deepEqual(pier.cell, [18, 10]);
-  assert.deepEqual(pier.path.at(-1), [17, 10]);
+  assert.equal(findShore(from, [24, 10], {}, 'refillsWater'), undefined, 'boards are not water');
+  const pier = findShore(from, [25, 10], {}, 'fishable');
+  assert.deepEqual(pier.cell, [25, 10]);
+  assert.deepEqual(pier.path.at(-1), [24, 10]);
   assert.equal(directionTo(pier.path.at(-1), pier.cell), 'right');
-  assert.deepEqual(findShore(from, [19, 0], {}, 'refillsWater').cell, [16, 0]);
+  assert.deepEqual(findShore(from, [26, 0], {}, 'refillsWater').cell, [23, 0]);
   for (const bank of pier.path) assert.notEqual(terrainAt(bank), 'river');
-  assert.equal(findShore([5, 6], [18, 10], {}, 'fishable', 'cabin'), undefined);
+  assert.equal(findShore([5, 6], [25, 10], {}, 'fishable', 'cabin'), undefined);
+});
+
+test('the path from the house to the pier stays clear of the cultivable field', () => {
+  const route = [[8, 7], ...Array.from({ length: 14 }, (_, index) => [8 + index, 8]),
+    [21, 9], [21, 10], [22, 10], [23, 10], [24, 10]];
+  for (const [index, cell] of route.entries()) {
+    assert.equal(terrainAt(cell), index < route.length - 3 ? 'path' : 'dock');
+    if (index > 0) assert.ok(directionTo(route[index - 1], cell));
+  }
+});
+
+test('every water tile offers a reachable adjacent shore for both water interactions', () => {
+  const { left, top, width, height } = maps.farm;
+  for (let y = top; y < top + height; y++) {
+    for (let x = left; x < left + width; x++) {
+      const cell = [x, y];
+      if (terrainAt(cell) !== 'river') continue;
+      for (const purpose of ['fishable', 'refillsWater']) {
+        const shore = findShore(doorstep, cell, {}, purpose);
+        assert.ok(shore, cell.join(','));
+        assert.equal(terrainAt(shore.cell), 'river');
+        assert.ok(directionTo(shore.path.at(-1) ?? doorstep, shore.cell));
+      }
+    }
+  }
 });
 
 test('the original farm frame leaves room for the perimeter at the original scale', () => {

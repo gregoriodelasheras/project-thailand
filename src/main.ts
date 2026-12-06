@@ -1,4 +1,5 @@
 import type Phaser from 'phaser';
+import { farmCanvas } from './farm-viewport';
 import { formatDate, formatHour } from './farm-time';
 import { bindWorldPointer } from './world-pointer';
 import { canvasPoint } from './pointer-coordinates';
@@ -86,11 +87,13 @@ function worldPoint(client: { x: number; y: number }) {
   const screen = canvasPoint(client,
     { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 },
     size, game.scale.gameSize, axes);
-  return scene.cameras.main.getWorldPoint(screen.x, screen.y);
+  if (screen.x < 0 || screen.y < 0 || screen.x >= game.scale.width || screen.y >= game.scale.height) return;
+  const camera = scene.cameras.main;
+  return { x: screen.x + camera.scrollX, y: screen.y + camera.scrollY };
 }
 
-const cancelPointer = bindWorldPointer(gameParent, {
-  start: () => scene?.pointerStart(),
+const { cancel: cancelPointer, refreshFollow } = bindWorldPointer(gameParent, {
+  start: (client) => worldPoint(client) ? scene?.pointerStart() : undefined,
   tap: (client) => {
     const point = worldPoint(client);
     if (point) scene?.tapWorld(point.x, point.y);
@@ -191,13 +194,16 @@ function resizeGame(): void {
   viewportHeight = height;
 
   const frame = mapFrame(activeMap);
-  const zoom = Math.min(width / (frame.width * TILE_SIZE), height / (frame.height * TILE_SIZE));
-  const canvasWidth = Math.ceil(width / zoom / 2) * 2;
-  const canvasHeight = Math.ceil(height / zoom / 2) * 2;
-  gameParent.style.setProperty('--canvas-width', canvasWidth * zoom + 'px');
-  gameParent.style.setProperty('--canvas-height', canvasHeight * zoom + 'px');
-  if (game && (game.scale.width !== canvasWidth || game.scale.height !== canvasHeight)) {
-    game.scale.resize(canvasWidth, canvasHeight);
+  const cabinScale = Math.min(width / (frame.width * TILE_SIZE), height / (frame.height * TILE_SIZE));
+  const layout = activeMap === 'farm' ? farmCanvas(width, height) : {
+    scale: cabinScale,
+    width: Math.ceil(width / cabinScale / 2) * 2,
+    height: Math.ceil(height / cabinScale / 2) * 2,
+  };
+  gameParent.style.setProperty('--canvas-width', layout.width * layout.scale + 'px');
+  gameParent.style.setProperty('--canvas-height', layout.height * layout.scale + 'px');
+  if (game && (game.scale.width !== layout.width || game.scale.height !== layout.height)) {
+    game.scale.resize(layout.width, layout.height);
   }
 }
 
@@ -388,6 +394,15 @@ async function bootGame(): Promise<void> {
       callbacks: {
         postBoot: (instance) => {
           game = instance;
+          let scrollX: number | undefined;
+          let scrollY: number | undefined;
+          instance.events.on('postrender', () => {
+            const camera = scene?.cameras?.main;
+            if (!camera || (scrollX === camera.scrollX && scrollY === camera.scrollY)) return;
+            scrollX = camera.scrollX;
+            scrollY = camera.scrollY;
+            refreshFollow();
+          });
           resizeGame();
         },
       },

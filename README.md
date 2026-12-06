@@ -12,7 +12,7 @@ Demo de granja de Project Thailand. Cultiva nabos, recoge madera y piedra, y pes
 - Equipa manualmente la regadera o la caña y toca el agua para buscar una orilla accesible. Toca el agua frente al extremo del muelle para pescar desde los tablones. Durante la pesca, toca el escenario o pulsa Y cuando pique el pez.
 - La jornada va de 06:00 a 02:00 y dura unos 14 minutos reales de juego. Los menús pausan el reloj. Atravesar la puerta lleva a la cabaña. Interactúa con la cama para dormir. Si llegas a las 02:00, la protagonista se duerme automáticamente. En ambos casos amanece junto a la cama después de confirmar las ventas.
 - El navegador guarda la partida al empezar el día 1 y al confirmar cada resumen nocturno. Desde Mochila o Estadísticas puedes salir al título. «Continuar partida» recupera el último amanecer a las 06:00. «Nueva partida» pide confirmación antes de reemplazar un guardado.
-- El sendero termina en la única abertura de la cerca oeste, reservada para el futuro camino al pueblo.
+- En la granja exterior, la cámara sigue a la protagonista cuando el mapa completo queda fuera de la vista. El sendero principal llega hasta la abertura oeste, reservada para el futuro camino al pueblo. El ramal al muelle bordea el campo por el norte.
 
 ## Prueba manual
 
@@ -37,5 +37,14 @@ npm test
 npm run build
 npm run preview
 ```
+
+Con la vista previa en ejecución, instala Chromium de Playwright y ejecuta las pruebas de navegador:
+
+```sh
+npx playwright install chromium
+FARM_SHOTS=/tmp/suruyin-farm npm run test:browser
+```
+
+Usa `FARM_URL` si la vista previa está en otra dirección y `FARM_BASELINE_URL` para capturar también una versión anterior con el mismo guardado de prueba. Para la comprobación en un teléfono físico, gira el dispositivo y verifica que la hotbar quede fuera del recorte de pantalla y que el mapa responda al toque junto a ella.
 
 La compilación comprueba TypeScript y minifica con Terser. Cuando se actualiza `main`, GitHub Actions copia `dist` a la rama de publicación `gh-pages` y solicita la compilación de GitHub Pages.

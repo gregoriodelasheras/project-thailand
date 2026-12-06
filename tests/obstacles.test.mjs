@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BALANCE } from '../src/balance.ts';
 import { BAG_SLOTS, deposit, itemCount, newFarm, sleep, useSelected } from '../src/farm.ts';
-import { farmSceneryTile, isBlocked, MAP_HEIGHT, Tile, obstacles, perimeter, terrainAt, tileAt, waterStarts, westExit } from '../src/map.ts';
+import { isBlocked, MAP_HEIGHT, maps, Tile, obstacles, perimeter, terrainAt, tileAt, waterStarts, westExit } from '../src/map.ts';
 
 test('the correct tool charges each hit and the last hit clears collision and stacks material', () => {
   for (const object of obstacles) {
@@ -45,12 +45,12 @@ test('a full bag without a matching stack leaves the final strike and its cost u
 test('the complete land perimeter draws exactly the fence cells that block travel', () => {
   const gateRow = westExit.cell[1];
   for (let row = -1; row <= MAP_HEIGHT; row++) {
-    assert.equal(!!tileAt([-1, row]).fence, row !== gateRow);
-    assert.equal(terrainAt([-1, row]), row === gateRow ? 'path' : 'obstacle');
+    assert.equal(!!tileAt([maps.farm.left, row]).fence, row !== gateRow);
+    assert.equal(terrainAt([maps.farm.left, row]), row === gateRow ? 'path' : 'obstacle');
     if (row >= 0 && row < MAP_HEIGHT) assert.equal(terrainAt([0, row]) === 'outside', false);
   }
   for (const [row, shore] of [[-1, waterStarts[0]], [MAP_HEIGHT, waterStarts.at(-1)]]) {
-    for (let col = 0; col < shore; col++) assert.ok(tileAt([col, row]).fence);
+    for (let col = maps.farm.left; col < shore; col++) assert.ok(tileAt([col, row]).fence);
     assert.equal(tileAt([shore, row]).fence, undefined);
     assert.equal(terrainAt([shore, row]), 'river');
   }
@@ -58,8 +58,9 @@ test('the complete land perimeter draws exactly the fence cells that block trave
     assert.equal(isBlocked(cell), true);
   }
   assert.equal(tileAt(westExit.cell).ground, Tile.PathEdge);
-  assert.equal(terrainAt([-2, gateRow]), 'outside');
-  assert.equal(farmSceneryTile([-2, gateRow]), Tile.Shrub);
-  assert.equal(terrainAt([17, 8]), 'river');
-  assert.equal(terrainAt([18, 6]), 'river');
+  assert.equal(terrainAt([-9, gateRow]), 'outside');
+  assert.equal(tileAt([-9, gateRow]).ground, undefined);
+  assert.equal(perimeter.length, 76);
+  assert.equal(terrainAt([24, 8]), 'river');
+  assert.equal(terrainAt([25, 6]), 'river');
 });

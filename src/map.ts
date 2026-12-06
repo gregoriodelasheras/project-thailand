@@ -2,8 +2,9 @@ import { BALANCE } from './balance.ts';
 import type { Direction } from './controls.ts';
 
 export const TILE_SIZE = 16;
-export const MAP_WIDTH = 20;
+export const MAP_WIDTH = 34;
 export const MAP_HEIGHT = 15;
+const FARM_LEFT = -7;
 
 export type Cell = readonly [column: number, row: number];
 export type MapId = 'farm' | 'cabin';
@@ -23,13 +24,13 @@ export enum Tile {
 
 type MapBounds = { left: number; top: number; width: number; height: number; label: string };
 export const maps = {
-  farm: { left: -1, top: -1, width: MAP_WIDTH + 1, height: MAP_HEIGHT + 2, label: 'Mapa de la granja' },
+  farm: { left: FARM_LEFT - 1, top: -1, width: MAP_WIDTH + 1, height: MAP_HEIGHT + 2, label: 'Mapa de la granja' },
   cabin: { left: 0, top: 0, width: 10, height: 8, label: 'Interior de la cabaña' },
 } satisfies Record<MapId, MapBounds>;
 
-// Frame the original ground grid with one tile of clearance on each side.
+// Retain the original on-screen scale as the farm grows horizontally.
 export function mapFrame(map: MapId) {
-  const width = map === 'farm' ? MAP_WIDTH : maps.cabin.width;
+  const width = map === 'farm' ? 20 : maps.cabin.width;
   const height = map === 'farm' ? MAP_HEIGHT : maps.cabin.height;
   return { width: width + 2, height: height + 2, centerX: width / 2, centerY: height / 2 };
 }
@@ -38,9 +39,9 @@ export const doorstep: Cell = [8, 7];
 export const door: Cell = [8, 6];
 export const spawn = { map: 'farm', cell: doorstep, direction: 'up' } satisfies Location;
 export const bedside = { map: 'cabin', cell: [2, 2], direction: 'down' } as const satisfies Location;
-export const westExit = { cell: [-1, doorstep[1]] as Cell, direction: 'left', target: 'town' } as const;
+export const westExit = { cell: [maps.farm.left, doorstep[1]] as Cell, direction: 'left', target: 'town' } as const;
 export const chest: Cell = [5, 6];
-export const waterStarts = [16, 16, 17, 17, 17, 18, 18, 17, 17, 16, 16, 17, 17, 16, 16];
+export const waterStarts = [23, 23, 24, 24, 24, 25, 25, 24, 24, 23, 23, 24, 24, 23, 23];
 export const house: Cell = [6, 3];
 export const field = { left: 7, right: 14, top: 9, bottom: 12 };
 export const fieldCells: Cell[] = Array.from({ length: field.bottom - field.top + 1 }, (_, row) =>
@@ -70,16 +71,16 @@ export function isBed(cell: Cell): boolean {
   return furnishings[0].tiles.some((tile) => sameCell(cell, tile));
 }
 
-const dock: Cell[] = [[15, 10], [16, 10], [17, 10]];
+const dock: Cell[] = [[22, 10], [23, 10], [24, 10]];
 
 const trees: { cell: Cell; kind: 'oak' | 'pine'; id?: string }[] = [
   { cell: [1, 3], kind: 'oak' },
   { cell: [8, 2], kind: 'pine' },
   { cell: [12, 2], kind: 'oak' },
-  { cell: [15, 3], kind: 'oak' },
+  { cell: [20, 4], kind: 'oak', id: 'tree@15,3' },
   { cell: [1, 10], kind: 'pine', id: 'tree@1,8' },
   { cell: [2, 11], kind: 'oak' },
-  { cell: [5, 13], kind: 'oak' },
+  { cell: [-5, 11], kind: 'oak', id: 'tree@5,13' },
   { cell: [14, 13], kind: 'pine' },
   { cell: [16, 12], kind: 'oak' },
 ];
@@ -87,8 +88,8 @@ const trees: { cell: Cell; kind: 'oak' | 'pine'; id?: string }[] = [
 export const decorations: { cell: Cell; tile: Tile; solid?: boolean }[] = [
   { cell: [1, 5], tile: Tile.Shrub, solid: true },
   { cell: [11, 3], tile: Tile.Flowers },
-  { cell: [17, 6], tile: Tile.Reeds },
-  { cell: [15, 9], tile: Tile.Reeds },
+  { cell: [24, 6], tile: Tile.Reeds },
+  { cell: [22, 9], tile: Tile.Reeds },
   { cell: [3, 13], tile: Tile.Flowers },
   { cell: [11, 13], tile: Tile.Flowers },
 ];
@@ -99,10 +100,10 @@ export type Damage = Partial<Record<string, number>>;
 
 type ObstaclePlacement = Omit<Obstacle, 'id'> & { id?: string };
 const otherObstacles: ObstaclePlacement[] = [
-  { cell: [2, 5], kind: 'branch', art: 'branch' },
+  { cell: [-4, 5], kind: 'branch', art: 'branch', id: 'branch@2,5' },
   { cell: [13, 13], kind: 'branch', art: 'branch' },
   { cell: [1, 12], kind: 'log', art: 'log' },
-  { cell: [6, 13], kind: 'log', art: 'log' },
+  { cell: [19, 12], kind: 'log', art: 'log', id: 'log@6,13' },
   { cell: [14, 4], kind: 'small-rock', art: 'small-rock' },
   { cell: [6, 11], kind: 'large-rock', art: 'large-rock' },
 ];
@@ -121,15 +122,15 @@ type Rail = { cell: Cell; art: 'horizontal' | 'vertical' | 'corner-down' | 'corn
 export const perimeter: Rail[] = [];
 for (const row of [-1, MAP_HEIGHT]) {
   const bank = waterStarts[row === -1 ? 0 : MAP_HEIGHT - 1];
-  perimeter.push({ cell: [-1, row], art: row === -1 ? 'corner-down' : 'corner-up' });
-  for (let column = 0; column < bank; column++) {
+  perimeter.push({ cell: [maps.farm.left, row], art: row === -1 ? 'corner-down' : 'corner-up' });
+  for (let column = FARM_LEFT; column < bank; column++) {
     perimeter.push({ cell: [column, row], art: column === bank - 1 ? 'end-left' : 'horizontal' });
   }
 }
 for (let row = 0; row < MAP_HEIGHT; row++) {
   const gate = westExit.cell[1];
   if (row !== gate) {
-    perimeter.push({ cell: [-1, row], art: row === gate - 1 ? 'end-up' : row === gate + 1 ? 'end-down' : 'vertical' });
+    perimeter.push({ cell: [maps.farm.left, row], art: row === gate - 1 ? 'end-up' : row === gate + 1 ? 'end-down' : 'vertical' });
   }
 }
 const fenceCells = new Map(perimeter.map((rail) => [rail.cell.join(','), rail]));
@@ -147,6 +148,12 @@ function pathTile([column, row]: Cell): Tile | undefined {
     if (row === doorstep[1]) return Tile.Path;
     if (row === door[1]) return Tile.PathVertical;
   }
+  const pierApproach = dock[0][0] - 1;
+  if (row === 8 && column >= doorstep[0] && column <= pierApproach) {
+    return column === doorstep[0] || column === pierApproach ? Tile.Path : Tile.PathHorizontal;
+  }
+  if (column === pierApproach && row === 9) return Tile.PathVertical;
+  if (column === pierApproach && row === dock[0][1]) return Tile.Path;
 }
 
 function dockTile(cell: Cell): Tile | undefined {
@@ -226,12 +233,6 @@ function coastArt([column, row]: Cell): Tile | undefined {
   const ripple = speckleAt([column, row]) % 3 === 0;
   if (column === bank) return ripple ? Tile.BankReeds : Tile.Bank;
   return ripple ? Tile.Ripples : Tile.Water;
-}
-
-export function farmSceneryTile(cell: Cell): Tile {
-  const [column, row] = cell;
-  if (column === westExit.cell[0] - 1 && row === westExit.cell[1]) return Tile.Shrub;
-  return coastArt(cell) ?? grassArt(cell);
 }
 
 function grassArt(cell: Cell): Tile {

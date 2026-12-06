@@ -184,6 +184,11 @@ button:focus-visible, [tabindex]:focus-visible {
   image-rendering: pixelated;
 }
 
+.game-stage[data-map="farm"] .game canvas {
+  min-width: 0;
+  min-height: 0;
+}
+
 .game-interface {
   position: absolute;
   inset: 0;

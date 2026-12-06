@@ -7,7 +7,7 @@ import {
 import { isBlocked, terrainAt } from '../src/map.ts';
 
 const plot = [7, 9];
-const river = [17, 7];
+const river = [24, 7];
 
 function use(farm, slot, cell = plot) {
   return useSelected(selectHotbar(farm, slot), cell).farm;
@@ -20,11 +20,11 @@ test('only the designated field allows tilling while the lawn and boards remain 
     assert.equal(isBlocked(cell), false);
     assert.equal(use(farm, 0, cell).energy, MAX_ENERGY - ITEMS.hoe.energy);
   }
-  for (const cell of [[4, 7], [5, 5], [5, 6], [11, 8], [1, 3], [9, 3], [17, 10], river, [-1, 5], [20, 7]]) {
+  for (const cell of [[4, 7], [5, 5], [5, 6], [11, 8], [1, 3], [9, 3], [24, 10], river, [-1, 5], [20, 7]]) {
     assert.equal(useSelected(farm, cell).farm, farm);
   }
   assert.equal(isBlocked([4, 7]), false);
-  assert.equal(isBlocked([17, 10]), false);
+  assert.equal(isBlocked([24, 10]), false);
   assert.equal(useSelected(farm, plot, 0, 'cabin').farm, farm);
 });
 
