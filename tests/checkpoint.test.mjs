@@ -54,12 +54,12 @@ test('a day-three save keeps its progress and position at the former west gate',
   assert.equal(data.get(SAVE_KEY), raw);
 });
 
-test('negative farm coordinates and relocated resource IDs survive an unchanged checkpoint format', () => {
+test('a save at the old active gate moves one tile inward and retains resources', () => {
   const { store } = memoryStore();
   const farm = { ...newFarm(), day: 3, damage: { 'tree@15,3': 3, 'branch@2,5': 1, 'log@6,13': 1, 'tree@5,13': 2 } };
   const checkpoint = { ...spawn, farm, cell: [-8, 7] };
   assert.equal(store.save(checkpoint), true);
-  assert.deepEqual(store.load(), { kind: 'saved', value: checkpoint });
+  assert.deepEqual(store.load(), { kind: 'saved', value: { ...checkpoint, cell: [-7, 7] } });
 });
 
 test('corrupt or unsupported data survives reads, and unavailable storage is recoverable', () => {

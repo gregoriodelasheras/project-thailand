@@ -1,4 +1,9 @@
 import { BALANCE } from './balance.ts';
+import {
+  coop, fountain, inCoopFootprint, isShop, isTownPath, roomApproach, roomExit, shopApproach, shopDoor,
+  shopFurniture, shopIds, shops, townApproach, townFlowers, townGate, townSize, townTrees, villagerCell,
+  type ShopId, type WorldProgress,
+} from './village.ts';
 import type { Direction } from './controls.ts';
 
 export const TILE_SIZE = 16;
@@ -7,9 +12,9 @@ export const MAP_HEIGHT = 15;
 const FARM_LEFT = -7;
 
 export type Cell = readonly [column: number, row: number];
-export type MapId = 'farm' | 'cabin';
+export type MapId = 'farm' | 'cabin' | 'town' | 'coop' | ShopId;
 export type Location = { map: MapId; cell: Cell; direction: Direction };
-export type Portal = { cell: Cell; approach: Cell; arrival: Location };
+export type Portal = { cell: Cell; approach: Cell; arrival: Location; shop?: ShopId };
 
 export enum Tile {
   Grass, GrassTuft, GrassFlowers, GrassFleck,
@@ -19,13 +24,21 @@ export enum Tile {
   Reeds, Fence, FencePost, Stone,
   Shrub, PathVertical, PathHorizontal, Flowers,
   BankReeds, PathFoot,
-  Field, FieldFleck, DockBank, Dock, DockEnd,
+  Field, FieldFleck, DockBank, Dock, DockEnd, Plaza,
 }
 
 type MapBounds = { left: number; top: number; width: number; height: number; label: string };
-export const maps = {
+const shopMaps = Object.fromEntries(shopIds.map(id => {
+  const [width, height] = shops[id].size;
+  return [id, { left: 0, top: 0, width, height, label: shops[id].label }];
+})) as Record<ShopId, MapBounds>;
+
+export const maps: Record<MapId, MapBounds> = {
+  ...shopMaps,
   farm: { left: FARM_LEFT - 1, top: -1, width: MAP_WIDTH + 1, height: MAP_HEIGHT + 2, label: 'Mapa de la granja' },
   cabin: { left: 0, top: 0, width: 10, height: 8, label: 'Interior de la cabaña' },
+  town: { left: 0, top: 0, width: townSize[0], height: townSize[1], label: 'Pueblo' },
+  coop: { left: 0, top: 0, width: coop.size[0], height: coop.size[1], label: 'Gallinero' },
 } satisfies Record<MapId, MapBounds>;
 
 // Retain the original on-screen scale as the farm grows horizontally.
@@ -49,13 +62,34 @@ export const fieldCells: Cell[] = Array.from({ length: field.bottom - field.top 
 
 const cabinEntrance: Cell = [5, 6];
 const cabinDoor: Cell = [5, 7];
-const portals: Record<MapId, readonly Portal[]> = {
-  farm: [{ cell: door, approach: doorstep, arrival: { map: 'cabin', cell: cabinEntrance, direction: 'up' } }],
-  cabin: [{ cell: cabinDoor, approach: cabinEntrance, arrival: { map: 'farm', cell: doorstep, direction: 'down' } }],
-};
+export const farmApproach: Cell = [westExit.cell[0] + 1, westExit.cell[1]];
 
-export function portalAt(map: MapId, cell: Cell): Portal | undefined {
-  return portals[map].find((portal) => sameCell(cell, portal.cell));
+const villageDoors: readonly Portal[] = shopIds.map(id => ({
+  cell: shopDoor(id), approach: shopApproach(id),
+  arrival: { map: id, cell: roomApproach(shops[id].size), direction: 'up' }, shop: id,
+}));
+
+export function portalAt(map: MapId, cell: Cell, progress: WorldProgress = {}): Portal | undefined {
+  if (map === 'farm') {
+    if (sameCell(cell, door)) return { cell, approach: doorstep, arrival: { map: 'cabin', cell: cabinEntrance, direction: 'up' } };
+    if (sameCell(cell, westExit.cell)) return { cell, approach: farmApproach, arrival: { map: 'town', cell: townApproach, direction: 'left' } };
+    if (progress.coopLevel && sameCell(cell, coop.door)) {
+      return { cell, approach: coop.approach, arrival: { map: 'coop', cell: roomApproach(coop.size), direction: 'up' } };
+    }
+  }
+  if (map === 'cabin' && sameCell(cell, cabinDoor)) {
+    return { cell, approach: cabinEntrance, arrival: { map: 'farm', cell: doorstep, direction: 'down' } };
+  }
+  if (map === 'town') {
+    if (sameCell(cell, townGate)) return { cell, approach: townApproach, arrival: { map: 'farm', cell: farmApproach, direction: 'right' } };
+    return villageDoors.find(portal => sameCell(portal.cell, cell));
+  }
+  if (isShop(map) && sameCell(cell, roomExit(shops[map].size))) {
+    return { cell, approach: roomApproach(shops[map].size), arrival: { map: 'town', cell: shopApproach(map), direction: 'down' } };
+  }
+  if (map === 'coop' && progress.coopLevel && sameCell(cell, roomExit(coop.size))) {
+    return { cell, approach: roomApproach(coop.size), arrival: { map: 'farm', cell: coop.approach, direction: 'down' } };
+  }
 }
 
 export const furnishings: { art: string; cell: Cell; tiles: readonly Cell[] }[] = [
@@ -118,7 +152,7 @@ export function obstacleAt(cell: Cell, damage: Damage): Obstacle | undefined {
   return object && (damage[object.id] ?? 0) < BALANCE.obstacles[object.kind].hits ? object : undefined;
 }
 
-type Rail = { cell: Cell; art: 'horizontal' | 'vertical' | 'corner-down' | 'corner-up' | 'end-down' | 'end-up' | 'end-left' };
+type Rail = { cell: Cell; art: 'horizontal' | 'vertical' | 'corner-down-right' | 'corner-up-right' | 'corner-down' | 'corner-up' | 'end-down' | 'end-up' | 'end-left' };
 export const perimeter: Rail[] = [];
 for (const row of [-1, MAP_HEIGHT]) {
   const bank = waterStarts[row === -1 ? 0 : MAP_HEIGHT - 1];
@@ -170,20 +204,57 @@ export function inMap([column, row]: Cell, map: MapId): boolean {
   return column >= left && column < left + width && row >= top && row < top + height;
 }
 
-export function tileAt(cell: Cell, damage: Damage = {}, map: MapId = 'farm'): MapTile {
+function townGround([column, row]: Cell): Tile {
+  if (column >= 9 && column <= 15 && row >= 7 && row <= 9) return Tile.Plaza;
+  if (!isTownPath([column, row])) return grassArt([column, row]);
+  const horizontal = isTownPath([column - 1, row]) || isTownPath([column + 1, row]);
+  const vertical = isTownPath([column, row - 1]) || isTownPath([column, row + 1]);
+  if (horizontal && vertical) return Tile.Path;
+  return horizontal ? Tile.PathHorizontal : Tile.PathVertical;
+}
+
+export function tileAt(cell: Cell, damage: Damage = {}, map: MapId = 'farm', progress: WorldProgress = {}): MapTile {
   const [column, row] = cell;
   const bounds = maps[map];
   if (!inMap(cell, map)) return { kind: 'outside' };
-  const portal = portalAt(map, cell);
+  const portal = portalAt(map, cell, progress);
   if (map === 'cabin') {
     if (portal) return { kind: 'portal' };
     const wall = column === 0 || row === 0 || column === bounds.width - 1 || row === bounds.height - 1;
     const furniture = furnishings.some((object) => object.tiles.some((tile) => sameCell(tile, cell)));
     return { kind: wall || furniture ? 'obstacle' : 'floor' };
   }
-  if (sameCell(cell, westExit.cell)) return { kind: 'path', ground: Tile.PathEdge, flipGround: true };
+  if (map === 'town') {
+    const ground = townGround(cell);
+    if (portal) return { kind: 'portal', ground };
+    if (column === 0 || row === 0 || column === bounds.width - 1 || row === bounds.height - 1) {
+      const fence = row === 0 ? (column === 0 ? 'corner-down' : column === 24 ? 'corner-down-right' : 'horizontal') :
+        row === 15 ? (column === 0 ? 'corner-up' : column === 24 ? 'corner-up-right' : 'horizontal') :
+        column === 24 && row === 7 ? 'end-up' : column === 24 && row === 9 ? 'end-down' : 'vertical';
+      return { kind: 'obstacle', ground, fence };
+    }
+    const building = shopIds.some(id => {
+      const [x, y] = shops[id].origin;
+      const underEaves = row === y && (column === x || column === x + 3);
+      return !underEaves && column >= x && column < x + 4 && row >= y && row < y + 4;
+    });
+    const atFountain = column >= fountain[0] && column < fountain[0] + 2 && row >= fountain[1] && row < fountain[1] + 2;
+    if (building || atFountain || townTrees.some(tree => sameCell(tree, cell))) return { kind: 'obstacle', ground };
+    return { kind: isTownPath(cell) ? 'path' : 'grass', ground,
+      decoration: townFlowers.some(flower => sameCell(flower, cell)) ? Tile.Flowers : undefined };
+  }
+  if (map !== 'farm') {
+    if (portal) return { kind: 'portal' };
+    if (column === 0 || row === 0 || column === bounds.width - 1 || row === bounds.height - 1) return { kind: 'obstacle' };
+    const props = map === 'coop' ? coop.furnishings : shopFurniture(map);
+    const occupied = props.some(({ cell: [x, y], width = 1 }) => row === y && column >= x && column < x + width);
+    const character = map === 'coop' ? henIndexAt(cell, progress) !== -1 : sameCell(cell, villagerCell(map));
+    return { kind: occupied || character ? 'obstacle' : 'floor' };
+  }
+  if (sameCell(cell, westExit.cell)) return { kind: 'portal', ground: Tile.PathEdge, flipGround: true };
   const path = pathTile(cell);
-  if (portal) return { kind: 'portal', ground: path };
+  if (portal) return { kind: 'portal', ground: path ?? grassArt(cell) };
+  if (progress.coopLevel && inCoopFootprint(cell)) return { kind: 'obstacle', ground: grassArt(cell) };
   const fence = fenceCells.get(cell.join(','));
   if (fence) return { kind: 'obstacle', ground: grassArt(cell), fence: fence.art };
   const boards = dockTile(cell);
@@ -200,8 +271,12 @@ export function tileAt(cell: Cell, damage: Damage = {}, map: MapId = 'farm'): Ma
   return { kind: prop ? 'decoration' : 'grass', ground: grassArt(cell), decoration: prop?.tile };
 }
 
-export function terrainAt(cell: Cell, damage: Damage = {}, map: MapId = 'farm'): TerrainKind {
-  return tileAt(cell, damage, map).kind;
+export function henIndexAt(cell: Cell, progress: WorldProgress): number {
+  return coop.nests.findIndex((nest, index) => index < (progress.hens?.length ?? 0) && sameCell(nest, cell));
+}
+
+export function terrainAt(cell: Cell, damage: Damage = {}, map: MapId = 'farm', progress?: WorldProgress): TerrainKind {
+  return tileAt(cell, damage, map, progress).kind;
 }
 
 export const TERRAIN = {
@@ -217,8 +292,8 @@ export const TERRAIN = {
   outside: { walkable: false, tillable: false, refillsWater: false, fishable: false },
 } satisfies Record<TerrainKind, { walkable: boolean; tillable: boolean; refillsWater: boolean; fishable: boolean }>;
 
-export function isBlocked(cell: Cell, damage?: Damage, map?: MapId): boolean {
-  return !TERRAIN[terrainAt(cell, damage, map)].walkable;
+export function isBlocked(cell: Cell, damage?: Damage, map?: MapId, progress?: WorldProgress): boolean {
+  return !TERRAIN[terrainAt(cell, damage, map, progress)].walkable;
 }
 
 function speckleAt([column, row]: Cell): number {

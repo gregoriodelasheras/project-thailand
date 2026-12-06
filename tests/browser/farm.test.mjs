@@ -159,20 +159,18 @@ test('farm layout, camera and legacy save across five real browser viewport conf
           if (mobile) {
             await worldTap(page, mobile, [8, 7], [0, 7]);
             await page.waitForTimeout(1700);
-            await worldTap(page, mobile, [0, 7], [-8, 7]);
+            await worldTap(page, mobile, [0, 7], [-7, 7]);
             await page.waitForTimeout(2000);
           } else {
-            await page.locator('#game').focus();
-            await page.keyboard.down('ArrowLeft');
-            await page.waitForTimeout(3300);
-            await page.keyboard.up('ArrowLeft');
+            await worldTap(page, mobile, [5, 7], [-7, 7]);
+            await page.waitForTimeout(2700);
           }
           await waitMap(page, 'farm');
           await capture(page, 'west-' + suffix);
-          await worldTap(page, mobile, [-8, 7], [-8, 5]);
+          await worldTap(page, mobile, [-7, 7], [-8, 5]);
           await checkText(page, '#feedback', 'Destino inaccesible.');
 
-          await worldTap(page, mobile, [-8, 7], [8, 6]);
+          await worldTap(page, mobile, [-7, 7], [8, 6]);
           await waitMap(page, 'cabin');
           // The cabin's existing fixed camera centers a 10×8 tile interior.
           const door = await page.locator('#game canvas').evaluate(canvas => {

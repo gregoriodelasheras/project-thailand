@@ -1,7 +1,8 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { directionTo, findPath, findShore, neighbors } from '../src/navigation.ts';
-import { bedside, door, doorstep, furnishings, isBlocked, mapFrame, maps, portalAt, terrainAt, westExit } from '../src/map.ts';
+import { bedside, door, doorstep, farmApproach, furnishings, isBlocked, mapFrame, maps, portalAt, terrainAt, westExit } from '../src/map.ts';
+import { coop, roomApproach, shopIds, shops, townApproach } from '../src/village.ts';
 import { canvasPoint } from '../src/pointer-coordinates.ts';
 
 test('A* takes the shortest cardinal route around an obstacle and reuses cleared ground', () => {
@@ -19,35 +20,36 @@ test('A* takes the shortest cardinal route around an obstacle and reuses cleared
   assert.deepEqual(findPath(start, [end], { 'large-rock@6,11': 2 }), [[6, 11], end]);
 });
 
-test('the west path ends at an accessible threshold and only the cabin door is a portal', () => {
-  const expected = Array.from({ length: 16 }, (_, column) => [column - 7, 7]);
-  assert.deepEqual(findPath(westExit.cell, [doorstep], {}), expected);
+test('the west path reaches the hub portal and the cabin keeps its own approach', () => {
+  const expected = Array.from({ length: 15 }, (_, column) => [column - 6, 7]);
+  assert.deepEqual(findPath(farmApproach, [doorstep], {}), expected);
   assert.equal(directionTo(doorstep, door), 'up');
   assert.equal(findPath(doorstep, [door], {}), undefined);
-  assert.equal(findPath(westExit.cell, [[-9, 7]], {}), undefined);
-  assert.deepEqual(findPath([-7, 7], [westExit.cell], {}), [westExit.cell]);
-  assert.equal(portalAt('farm', westExit.cell), undefined);
-  assert.deepEqual(Object.keys(maps), ['farm', 'cabin']);
+  assert.equal(findPath(farmApproach, [[-9, 7]], {}), undefined);
+  assert.equal(findPath(farmApproach, [westExit.cell], {}), undefined);
+  assert.deepEqual(portalAt('farm', westExit.cell).arrival, { map: 'town', cell: townApproach, direction: 'left' });
   assert.deepEqual(portalAt('farm', door), {
     cell: door, approach: doorstep, arrival: { map: 'cabin', cell: [5, 6], direction: 'up' },
   });
 });
 
 test('every walkable cell is connected to its map entrance', () => {
-  const starts = { farm: doorstep, cabin: bedside.cell };
+  const starts = { farm: doorstep, cabin: bedside.cell, town: townApproach, coop: roomApproach(coop.size),
+    ...Object.fromEntries(shopIds.map(id => [id, roomApproach(shops[id].size)])) };
+  const progress = { coopLevel: 2, hens: Array.from({ length: 4 }, () => ({ egg: false, fed: false })) };
   const key = (cell) => cell.join(',');
   for (const [map, { left, top, width, height }] of Object.entries(maps)) {
     const visited = new Set();
     const queue = [starts[map]];
     for (const cell of queue) {
-      if (visited.has(key(cell)) || isBlocked(cell, {}, map)) continue;
+      if (visited.has(key(cell)) || isBlocked(cell, {}, map, progress)) continue;
       visited.add(key(cell));
       queue.push(...neighbors(cell));
     }
     for (let row = top; row < top + height; row++) {
       for (let col = left; col < left + width; col++) {
         const cell = [col, row];
-        assert.equal(visited.has(key(cell)), !isBlocked(cell, {}, map), map + ' ' + key(cell));
+        assert.equal(visited.has(key(cell)), !isBlocked(cell, {}, map, progress), map + ' ' + key(cell));
       }
     }
   }

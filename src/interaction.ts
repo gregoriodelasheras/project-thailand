@@ -1,6 +1,7 @@
 import { BALANCE } from './balance.ts';
 import { cellKey, isMature, ITEMS, type Farm, type ItemId } from './farm.ts';
-import { chest, inMap, isBed, obstacleAt, portalAt, sameCell, terrainAt, TERRAIN, type Cell, type MapId } from './map.ts';
+import { isShop, noticeBoard, villagerCell } from './village.ts';
+import { chest, henIndexAt, inMap, isBed, obstacleAt, portalAt, sameCell, terrainAt, TERRAIN, type Cell, type MapId } from './map.ts';
 
 export type ToolOrder = { slot: number; item: ItemId; obstacleId?: string; automatic?: boolean };
 export type WorldOrder =
@@ -18,8 +19,12 @@ function autoTool(farm: Farm, cell: Cell, item: ItemId, obstacleId?: string): Wo
 
 export function resolvePoint(farm: Farm, cell: Cell, map: MapId = 'farm'): WorldOrder {
   if (!inMap(cell, map)) return { kind: 'ignore' };
-  if (portalAt(map, cell)) return { kind: 'interact', cell };
-  if (map !== 'farm') return { kind: map === 'cabin' && isBed(cell) ? 'interact' : 'walk', cell };
+  if (portalAt(map, cell, farm)) return { kind: 'interact', cell };
+  if (map !== 'farm') {
+    const entity = (map === 'cabin' && isBed(cell)) || (map === 'hall' && sameCell(cell, noticeBoard)) ||
+      (map === 'coop' && henIndexAt(cell, farm) !== -1) || (isShop(map) && sameCell(cell, villagerCell(map)));
+    return { kind: entity ? 'interact' : 'walk', cell };
+  }
   if (sameCell(cell, chest)) return { kind: 'interact', cell };
   const obstacle = obstacleAt(cell, farm.damage);
   if (obstacle) return autoTool(farm, cell, BALANCE.obstacles[obstacle.kind].tool, obstacle.id);
@@ -28,7 +33,7 @@ export function resolvePoint(farm: Farm, cell: Cell, map: MapId = 'farm'): World
   if (isMature(soil)) return { kind: 'interact', cell };
   if (soil?.crop && !soil.watered) return autoTool(farm, cell, 'watering-can');
 
-  const terrain = TERRAIN[terrainAt(cell, farm.damage)];
+  const terrain = TERRAIN[terrainAt(cell, farm.damage, map, farm)];
   const slot = farm.selectedSlot;
   const item = farm.inventory[slot]?.item;
   if (terrain.fishable || terrain.refillsWater) {

@@ -46,7 +46,7 @@ test('the complete land perimeter draws exactly the fence cells that block trave
   const gateRow = westExit.cell[1];
   for (let row = -1; row <= MAP_HEIGHT; row++) {
     assert.equal(!!tileAt([maps.farm.left, row]).fence, row !== gateRow);
-    assert.equal(terrainAt([maps.farm.left, row]), row === gateRow ? 'path' : 'obstacle');
+    assert.equal(terrainAt([maps.farm.left, row]), row === gateRow ? 'portal' : 'obstacle');
     if (row >= 0 && row < MAP_HEIGHT) assert.equal(terrainAt([0, row]) === 'outside', false);
   }
   for (const [row, shore] of [[-1, waterStarts[0]], [MAP_HEIGHT, waterStarts.at(-1)]]) {

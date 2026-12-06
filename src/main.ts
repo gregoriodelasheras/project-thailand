@@ -5,7 +5,7 @@ import { bindWorldPointer } from './world-pointer';
 import { canvasPoint } from './pointer-coordinates';
 import { createQuickAccess } from './quick-access';
 import { Controls } from './controls';
-import { ITEMS, MAX_ENERGY, type Farm } from './farm';
+import { MAX_ENERGY, wateringCapacity, type Farm } from './farm';
 import { createCheckpointStore, type Checkpoint } from './checkpoint';
 import { enableFarmAudio } from './farm-audio';
 import { createFarmMenus } from './farm-menus';
@@ -64,6 +64,9 @@ const menus = createFarmMenus(dialog, {
   requestExit: () => scene?.requestExit(),
   exit: exitToTitle,
   sleep: () => scene?.confirmSleep(),
+  eat: (index) => scene?.eat(index),
+  buy: (shop, id, count, token) => scene?.buy(shop, id, count, token) ?? 'El comercio no está disponible.',
+  tendHen: (action) => scene?.tendHen(action) ?? 'La gallina no está disponible.',
 });
 const controls = new Controls(
   (command) => menus.command(command) || (command === 'x' && !!scene?.cycleInventory(1)) ||
@@ -117,10 +120,13 @@ function refreshDialogs(): void {
   inventoryToggle.disabled = !playing || !dialog.hidden;
 }
 
-function updateView({ map, transitioning, farm, menu, minute, activeSlot, announcement, forcedSleep }: FarmView): void {
+function updateView({ map, transitioning, farm, menu, minute, activeSlot, announcement, forcedSleep, visit }: FarmView): void {
   if (map !== activeMap) {
     activeMap = map;
     cancelPointer();
+    window.clearTimeout(feedbackTimer);
+    feedback.textContent = '';
+    feedback.className = 'sr-only';
     resizeGame();
   }
   if (transitioning) {
@@ -144,11 +150,11 @@ function updateView({ map, transitioning, farm, menu, minute, activeSlot, announ
     energy.value = farm.energy;
     energyValue.textContent = farm.energy + '/' + MAX_ENERGY;
   }
-  if (farm.inventory !== renderedFarm?.inventory || activeSlot !== renderedActiveSlot) {
+  if (farm.inventory !== renderedFarm?.inventory || farm.upgrades !== renderedFarm?.upgrades || activeSlot !== renderedActiveSlot) {
     const slot = farm.inventory[activeSlot];
     waterResource.hidden = !slot || !('water' in slot);
     if (slot && 'water' in slot) {
-      water.max = ITEMS[slot.item].capacity;
+      water.max = wateringCapacity(farm);
       water.value = slot.water;
       waterValue.textContent = slot.water + '/' + water.max;
     }
@@ -164,7 +170,7 @@ function updateView({ map, transitioning, farm, menu, minute, activeSlot, announ
     feedbackTimer = window.setTimeout(() => { feedback.className = 'sr-only'; }, 1350);
   }
   const wasOpen = !dialog.hidden;
-  menus.update(farm, menu, forcedSleep);
+  menus.update(farm, menu, forcedSleep, visit);
   inventoryToggle.setAttribute('aria-expanded', String(menu === 'inventory' || menu === 'stats'));
   refreshDialogs();
   if (!wasOpen && !dialog.hidden) cancelPointer();
@@ -195,7 +201,7 @@ function resizeGame(): void {
 
   const frame = mapFrame(activeMap);
   const cabinScale = Math.min(width / (frame.width * TILE_SIZE), height / (frame.height * TILE_SIZE));
-  const layout = activeMap === 'farm' ? farmCanvas(width, height) : {
+  const layout = activeMap !== 'cabin' ? farmCanvas(width, height, activeMap) : {
     scale: cabinScale,
     width: Math.ceil(width / cabinScale / 2) * 2,
     height: Math.ceil(height / cabinScale / 2) * 2,

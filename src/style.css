@@ -184,7 +184,7 @@ button:focus-visible, [tabindex]:focus-visible {
   image-rendering: pixelated;
 }
 
-.game-stage[data-map="farm"] .game canvas {
+.game-stage[data-map]:not([data-map="cabin"]) .game canvas {
   min-width: 0;
   min-height: 0;
 }
@@ -719,3 +719,15 @@ button:focus-visible, [tabindex]:focus-visible {
     .player-stats { grid-template-columns: repeat(3, minmax(0, 1fr)); }
   }
 }
+
+.village-menu { display: grid; gap: 6px; }
+.village-menu .menu-description { margin: 0; }
+.village-greeting, .market-quantity { display: flex; gap: 8px; align-items: center; }
+.village-greeting img { width: 32px; height: 48px; image-rendering: pixelated; }
+.village-actions, .market-products { display: flex; gap: 4px; flex-wrap: wrap; }
+.market-products button { display: inline-flex; gap: 5px; align-items: center; }
+.market-products img { width: 20px; height: 20px; object-fit: contain; image-rendering: pixelated; }
+.village-calendar { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; padding: 0; margin: 0; }
+.village-calendar li { list-style: none; text-align: center; padding: 3px; background: #182c24; }
+.village-calendar [aria-current] { background: #ffd46d; color: #251d18; }
+.village-hours { display: grid; gap: 4px; margin: 0; padding-left: 1.1em; }

@@ -1,3 +1,4 @@
+import { villageArt } from './village-art';
 import type { ItemId } from './farm';
 import hoeUrl from './assets/hoe.png';
 import canUrl from './assets/watering-can.png';
@@ -17,6 +18,14 @@ export const itemArt: Record<ItemId, string> = {
   'watering-can': canUrl,
   'turnip-seed': seedsUrl,
   turnip: turnipUrl,
+  'tomato-seed': villageArt['tomato-seed'],
+  'pumpkin-seed': villageArt['pumpkin-seed'],
+  tomato: villageArt.tomato,
+  pumpkin: villageArt.pumpkin,
+  bread: villageArt.bread,
+  tea: villageArt.tea,
+  feed: villageArt.feed,
+  egg: villageArt.egg,
   hammer: hammerUrl,
   axe: axeUrl,
   rod: rodUrl,
