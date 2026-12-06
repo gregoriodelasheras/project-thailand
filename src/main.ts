@@ -9,12 +9,11 @@ import { createCheckpointStore, type Checkpoint } from './checkpoint';
 import { enableFarmAudio } from './farm-audio';
 import { createFarmMenus } from './farm-menus';
 import type { FarmScene, FarmView } from './farm-scene';
-import { maps, TILE_SIZE, type MapId } from './map';
+import { mapFrame, maps, TILE_SIZE, type MapId } from './map';
 
 type LockableOrientation = ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> };
 
-const FARM_PIXEL_WIDTH = maps.farm.width * TILE_SIZE;
-const FARM_PIXEL_HEIGHT = maps.farm.height * TILE_SIZE;
+const farmFrame = mapFrame('farm');
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const stage = document.querySelector<HTMLDivElement>('#game-stage')!;
@@ -191,9 +190,8 @@ function resizeGame(): void {
   viewportWidth = width;
   viewportHeight = height;
 
-  const map = maps[activeMap];
-  const padding = activeMap === 'cabin' ? 2 : 0;
-  const zoom = Math.min(width / ((map.width + padding) * TILE_SIZE), height / ((map.height + padding) * TILE_SIZE));
+  const frame = mapFrame(activeMap);
+  const zoom = Math.min(width / (frame.width * TILE_SIZE), height / (frame.height * TILE_SIZE));
   const canvasWidth = Math.ceil(width / zoom / 2) * 2;
   const canvasHeight = Math.ceil(height / zoom / 2) * 2;
   gameParent.style.setProperty('--canvas-width', canvasWidth * zoom + 'px');
@@ -382,8 +380,8 @@ async function bootGame(): Promise<void> {
     new Phaser.Game({
       type: Phaser.AUTO,
       parent: gameParent,
-      width: FARM_PIXEL_WIDTH,
-      height: FARM_PIXEL_HEIGHT,
+      width: farmFrame.width * TILE_SIZE,
+      height: farmFrame.height * TILE_SIZE,
       scale: { mode: Phaser.Scale.NONE },
       pixelArt: true,
       backgroundColor: '#81a758',

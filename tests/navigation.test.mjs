@@ -1,7 +1,7 @@
 import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { directionTo, findPath, findShore, neighbors } from '../src/navigation.ts';
-import { bedside, door, doorstep, furnishings, isBlocked, maps, portalAt, terrainAt, westExit } from '../src/map.ts';
+import { bedside, door, doorstep, furnishings, isBlocked, mapFrame, maps, portalAt, terrainAt, westExit } from '../src/map.ts';
 import { canvasPoint } from '../src/pointer-coordinates.ts';
 
 test('A* takes the shortest cardinal route around an obstacle and reuses cleared ground', () => {
@@ -19,26 +19,22 @@ test('A* takes the shortest cardinal route around an obstacle and reuses cleared
   assert.deepEqual(findPath(start, [end], { 'large-rock@6,11': 2 }), [[6, 11], end]);
 });
 
-test('the west path is straight and portals are reached through their approach cells', () => {
-  const expected = Array.from({ length: 8 }, (_, column) => [column + 1, 7]);
-  assert.deepEqual(findPath(westExit.approach, [doorstep], {}), expected);
+test('the west path ends at an accessible threshold and only the cabin door is a portal', () => {
+  const expected = Array.from({ length: 9 }, (_, column) => [column, 7]);
+  assert.deepEqual(findPath(westExit.cell, [doorstep], {}), expected);
   assert.equal(directionTo(doorstep, door), 'up');
   assert.equal(findPath(doorstep, [door], {}), undefined);
-  assert.equal(findPath([0, 7], [[-2, 7]], {}), undefined);
-  assert.equal(findPath(westExit.approach, [westExit.cell], {}), undefined);
-  assert.equal(directionTo(westExit.approach, westExit.cell), 'left');
-  assert.equal(portalAt('farm', westExit.cell), westExit);
-  const roadExit = portalAt('road', [maps.road.width - 1, westExit.arrival.cell[1]]);
-  assert.deepEqual(westExit.arrival, { map: 'road', cell: roadExit.approach, direction: 'left' });
-  assert.deepEqual(roadExit.arrival, { map: 'farm', cell: westExit.approach, direction: 'right' });
-  assert.deepEqual(findPath([3, 5], [roadExit.approach], {}, 'road').at(-1), roadExit.approach);
+  assert.equal(findPath(westExit.cell, [[-2, 7]], {}), undefined);
+  assert.deepEqual(findPath([0, 7], [westExit.cell], {}), [westExit.cell]);
+  assert.equal(portalAt('farm', westExit.cell), undefined);
+  assert.deepEqual(Object.keys(maps), ['farm', 'cabin']);
   assert.deepEqual(portalAt('farm', door), {
     cell: door, approach: doorstep, arrival: { map: 'cabin', cell: [5, 6], direction: 'up' },
   });
 });
 
 test('every walkable cell is connected to its map entrance', () => {
-  const starts = { farm: doorstep, cabin: bedside.cell, road: westExit.arrival.cell };
+  const starts = { farm: doorstep, cabin: bedside.cell };
   const key = (cell) => cell.join(',');
   for (const [map, { left, top, width, height }] of Object.entries(maps)) {
     const visited = new Set();
@@ -78,6 +74,11 @@ test('the pier leads to its fishing tile and other reachable banks stay availabl
   assert.deepEqual(findShore(from, [19, 0], {}, 'refillsWater').cell, [16, 0]);
   for (const bank of pier.path) assert.notEqual(terrainAt(bank), 'river');
   assert.equal(findShore([5, 6], [18, 10], {}, 'fishable', 'cabin'), undefined);
+});
+
+test('the original farm frame leaves room for the perimeter at the original scale', () => {
+  assert.deepEqual(mapFrame('farm'), { width: 22, height: 17, centerX: 10, centerY: 7.5 });
+  assert.deepEqual(mapFrame('cabin'), { width: 12, height: 10, centerX: 5, centerY: 4 });
 });
 
 test('pointer coordinates invert rotation and CSS scaling before applying the camera', () => {

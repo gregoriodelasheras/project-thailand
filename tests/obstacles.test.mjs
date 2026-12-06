@@ -2,7 +2,7 @@ import assert from 'node:assert/strict';
 import { test } from 'node:test';
 import { BALANCE } from '../src/balance.ts';
 import { BAG_SLOTS, deposit, itemCount, newFarm, sleep, useSelected } from '../src/farm.ts';
-import { isBlocked, MAP_HEIGHT, obstacles, perimeter, terrainAt, tileAt, waterStarts, westExit } from '../src/map.ts';
+import { farmSceneryTile, isBlocked, MAP_HEIGHT, Tile, obstacles, perimeter, terrainAt, tileAt, waterStarts, westExit } from '../src/map.ts';
 
 test('the correct tool charges each hit and the last hit clears collision and stacks material', () => {
   for (const object of obstacles) {
@@ -46,7 +46,7 @@ test('the complete land perimeter draws exactly the fence cells that block trave
   const gateRow = westExit.cell[1];
   for (let row = -1; row <= MAP_HEIGHT; row++) {
     assert.equal(!!tileAt([-1, row]).fence, row !== gateRow);
-    assert.equal(terrainAt([-1, row]), row === gateRow ? 'portal' : 'obstacle');
+    assert.equal(terrainAt([-1, row]), row === gateRow ? 'path' : 'obstacle');
     if (row >= 0 && row < MAP_HEIGHT) assert.equal(terrainAt([0, row]) === 'outside', false);
   }
   for (const [row, shore] of [[-1, waterStarts[0]], [MAP_HEIGHT, waterStarts.at(-1)]]) {
@@ -57,7 +57,9 @@ test('the complete land perimeter draws exactly the fence cells that block trave
   for (const { cell } of perimeter) {
     assert.equal(isBlocked(cell), true);
   }
+  assert.equal(tileAt(westExit.cell).ground, Tile.PathEdge);
   assert.equal(terrainAt([-2, gateRow]), 'outside');
+  assert.equal(farmSceneryTile([-2, gateRow]), Tile.Shrub);
   assert.equal(terrainAt([17, 8]), 'river');
   assert.equal(terrainAt([18, 6]), 'river');
 });

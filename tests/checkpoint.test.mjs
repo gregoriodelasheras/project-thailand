@@ -38,7 +38,7 @@ test('checkpoint restores the previous dawn and round-trips cultivated soil and 
   assert.equal(loaded.value.map, 'cabin');
 });
 
-test('a day-three save keeps its progress when the new west gate replaces the old endpoint', () => {
+test('a day-three save keeps its progress and position at the west path endpoint', () => {
   const { store, data } = memoryStore();
   const farm = { ...newFarm(), day: 3, coins: 42, damage: { 'tree@1,8': 3 }, soil: { '7,9': { watered: false } } };
   const checkpoint = { ...spawn, farm, cell: [-1, 7] };
@@ -50,7 +50,7 @@ test('a day-three save keeps its progress when the new west gate replaces the ol
   assert.notEqual(formatHour(clock.minute), '06:00');
   clock.reset();
   assert.equal(formatHour(clock.minute), '06:00');
-  assert.deepEqual(store.load(), { kind: 'saved', value: { ...spawn, farm } });
+  assert.deepEqual(store.load(), { kind: 'saved', value: checkpoint });
   assert.equal(data.get(SAVE_KEY), raw);
 });
 

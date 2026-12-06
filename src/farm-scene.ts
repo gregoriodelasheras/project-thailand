@@ -13,8 +13,8 @@ import {
 import type { Checkpoint } from './checkpoint';
 import { playFarmSound } from './farm-audio';
 import {
-  TILE_SIZE, Tile, bedside, chest, coastArt, furnishings, house, inMap,
-  isBed, isBlocked, maps, obstacleAt, obstacles, portalAt, sameCell, spawn, tileAt,
+  TILE_SIZE, MAP_WIDTH, MAP_HEIGHT, Tile, bedside, chest, farmSceneryTile, furnishings, house, inMap,
+  isBed, isBlocked, mapFrame, maps, obstacleAt, obstacles, portalAt, sameCell, spawn, tileAt, westExit,
   type Cell, type Location, type MapId,
 } from './map';
 import tilesUrl from './assets/tiles.png';
@@ -38,7 +38,6 @@ import largeRockUrl from './assets/large-rock.png';
 import horizontalFenceUrl from './assets/fence-horizontal.png';
 import verticalFenceUrl from './assets/fence-vertical.png';
 import fenceJointsUrl from './assets/fence-joints.png';
-import woodsUrl from './assets/road-woods.png';
 
 const frames: Record<Direction, number> = { down: 0, left: 3, right: 6, up: 9 };
 const artForSoil = (soil: Soil): Tile => {
@@ -130,7 +129,6 @@ export class FarmScene extends Phaser.Scene {
     this.load.image('fence-horizontal', horizontalFenceUrl);
     this.load.image('fence-vertical', verticalFenceUrl);
     this.load.spritesheet('fence-joints', fenceJointsUrl, { frameWidth: TILE_SIZE, frameHeight: TILE_SIZE });
-    this.load.image('woods', woodsUrl);
   }
 
   create(): void {
@@ -179,19 +177,19 @@ export class FarmScene extends Phaser.Scene {
           .setOrigin(0).setDepth(depth));
       }
     } else {
-      this.renderOutdoors();
+      this.renderFarm();
     }
     this.frameWorld();
   }
 
-  private renderOutdoors(): void {
+  private renderFarm(): void {
     this.scenery = this.add.container().setDepth(-1);
     this.mapObjects.push(this.scenery);
-    const { left, top, width, height } = maps[this.map];
+    const { left, top, width, height } = maps.farm;
     for (let row = top; row < top + height; row++) {
       for (let column = left; column < left + width; column++) {
         const cell: Cell = [column, row];
-        const { ground, flipGround, decoration, fence } = tileAt(cell, this.farm.damage, this.map);
+        const { ground, flipGround, decoration, fence } = tileAt(cell, this.farm.damage);
         if (ground !== undefined) {
           const image = this.addTile(cell, ground).setFlipX(!!flipGround);
           this.mapObjects.push(image);
@@ -209,7 +207,6 @@ export class FarmScene extends Phaser.Scene {
         }
       }
     }
-    if (this.map !== 'farm') return;
     this.mapObjects.push(
       this.add.image(house[0] * TILE_SIZE, house[1] * TILE_SIZE, 'house')
         .setOrigin(0).setDepth(this.feet([house[0], house[1] + 3])),
@@ -525,9 +522,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   saveCheckpoint(): void {
-    if (this.map !== 'road') {
-      this.lifecycle.checkpoint({ farm: this.farm, map: this.map, cell: this.cell, direction: this.direction });
-    }
+    this.lifecycle.checkpoint({ farm: this.farm, map: this.map, cell: this.cell, direction: this.direction });
   }
 
   beginSession(checkpoint: Checkpoint = { ...spawn, farm: newFarm() }): void {
@@ -680,7 +675,6 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private addTile([column, row]: Cell, tile: Tile): Phaser.GameObjects.Image {
-    if (tile === Tile.Woods) return this.add.image(column * TILE_SIZE, row * TILE_SIZE, 'woods').setOrigin(0);
     const layout = tile >= Tile.Field;
     return this.add.image(column * TILE_SIZE, row * TILE_SIZE, layout ? 'layout' : 'tiles',
       layout ? tile - Tile.Field : tile).setOrigin(0);
@@ -689,24 +683,32 @@ export class FarmScene extends Phaser.Scene {
   private frameWorld(): void {
     const { width, height } = this.scale.gameSize;
     this.shade.setDisplaySize(width, height);
-    const map = maps[this.map];
-    this.cameras.main.centerOn((map.left + map.width / 2) * TILE_SIZE, (map.top + map.height / 2) * TILE_SIZE);
-    this.cameras.main.setBackgroundColor(this.map === 'cabin' ? '#242c2c' : '#263d33');
+    const { centerX, centerY } = mapFrame(this.map);
+    this.cameras.main.centerOn(centerX * TILE_SIZE, centerY * TILE_SIZE);
+    this.cameras.main.setBackgroundColor(this.map === 'cabin' ? '#242c2c' : '#81a758');
     if (this.map === 'cabin' || !this.scenery) return;
 
-    const columns = Math.max(0, Math.ceil((width / TILE_SIZE - map.width) / 2));
-    const rows = Math.max(0, Math.ceil((height / TILE_SIZE - map.height) / 2));
+    const columns = Math.max(1, Math.ceil((width / TILE_SIZE - MAP_WIDTH) / 2));
+    const rows = Math.max(1, Math.ceil((height / TILE_SIZE - MAP_HEIGHT) / 2));
     if (columns === this.sceneryColumns && rows === this.sceneryRows) return;
 
     this.sceneryColumns = columns;
     this.sceneryRows = rows;
     this.scenery.removeAll(true);
-    for (let row = map.top - rows; row < map.top + map.height + rows; row++) {
-      for (let column = map.left - columns; column < map.left + map.width + columns; column++) {
+    for (let row = -rows; row < MAP_HEIGHT + rows; row++) {
+      for (let column = -columns; column < MAP_WIDTH + columns; column++) {
         const cell: Cell = [column, row];
-        if (inMap(cell, this.map)) continue;
-        const water = this.map === 'farm' ? coastArt(cell) : undefined;
-        this.scenery.add(this.addTile(cell, water ?? Tile.Woods));
+        if (!inMap(cell, 'farm')) this.scenery.add(this.addTile(cell, farmSceneryTile(cell)));
+      }
+    }
+
+    // Keep the original woodland scenery behind the fence and clear of its opening.
+    for (let column = -2; column >= -columns - 1; column -= 3) {
+      for (let row = Math.abs(column) % 4; row < MAP_HEIGHT; row += 5) {
+        if (Math.abs(row - westExit.cell[1]) <= 2) continue;
+        const kind = (row - column) % 2 === 0 ? 'pine' : 'oak';
+        this.scenery.add(this.add.image((column + .5) * TILE_SIZE, this.feet([column, row]) + 2, kind)
+          .setOrigin(.5, 1));
       }
     }
   }
@@ -758,6 +760,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private interact(cell: Cell): void {
+    if (!inMap(cell, this.map) || (this.map === 'farm' && sameCell(cell, westExit.cell))) return;
     const portal = portalAt(this.map, cell);
     if (portal && sameCell(this.cell, portal.approach)) this.enterPortal(portal.arrival);
     else if (this.map === 'cabin' && isBed(cell)) this.openMenu('sleep');
