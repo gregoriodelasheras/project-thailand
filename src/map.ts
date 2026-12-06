@@ -6,7 +6,7 @@ export const MAP_WIDTH = 20;
 export const MAP_HEIGHT = 15;
 
 export type Cell = readonly [column: number, row: number];
-export type MapId = 'farm' | 'cabin';
+export type MapId = 'farm' | 'cabin' | 'road';
 export type Location = { map: MapId; cell: Cell; direction: Direction };
 export type Portal = { cell: Cell; approach: Cell; arrival: Location };
 
@@ -18,19 +18,25 @@ export enum Tile {
   Reeds, Fence, FencePost, Stone,
   Shrub, PathVertical, PathHorizontal, Flowers,
   BankReeds, PathFoot,
-  Field, FieldFleck, DockBank, Dock, DockEnd,
+  Field, FieldFleck, DockBank, Dock, DockEnd, Woods,
 }
 
+type MapBounds = { left: number; top: number; width: number; height: number; label: string };
 export const maps = {
-  farm: { width: MAP_WIDTH, height: MAP_HEIGHT, margin: 2 },
-  cabin: { width: 10, height: 8, margin: 2 },
-} satisfies Record<MapId, { width: number; height: number; margin: number }>;
+  farm: { left: -1, top: -1, width: MAP_WIDTH + 1, height: MAP_HEIGHT + 2, label: 'Mapa de la granja' },
+  cabin: { left: 0, top: 0, width: 10, height: 8, label: 'Interior de la cabaña' },
+  road: { left: 0, top: 0, width: 18, height: 10, label: 'Camino al pueblo' },
+} satisfies Record<MapId, MapBounds>;
 
 export const doorstep: Cell = [8, 7];
 export const door: Cell = [8, 6];
-export const spawn: Location = { map: 'farm', cell: doorstep, direction: 'up' };
-export const bedside: Location = { map: 'cabin', cell: [2, 2], direction: 'down' };
-export const westExit = { cell: [-1, Math.floor(MAP_HEIGHT / 2)] as Cell, direction: 'left', target: 'town' } as const;
+export const spawn = { map: 'farm', cell: doorstep, direction: 'up' } satisfies Location;
+export const bedside = { map: 'cabin', cell: [2, 2], direction: 'down' } as const satisfies Location;
+const roadApproach: Cell = [maps.road.width - 2, Math.floor(maps.road.height / 2)];
+export const westExit: Portal = {
+  cell: [-1, doorstep[1]], approach: [0, doorstep[1]],
+  arrival: { map: 'road', cell: roadApproach, direction: 'left' },
+};
 export const chest: Cell = [5, 6];
 export const waterStarts = [16, 16, 17, 17, 17, 18, 18, 17, 17, 16, 16, 17, 17, 16, 16];
 export const house: Cell = [6, 3];
@@ -40,14 +46,15 @@ export const fieldCells: Cell[] = Array.from({ length: field.bottom - field.top 
 
 const cabinEntrance: Cell = [5, 6];
 const cabinDoor: Cell = [5, 7];
-const portals: Record<MapId, Portal> = {
-  farm: { cell: door, approach: doorstep, arrival: { map: 'cabin', cell: cabinEntrance, direction: 'up' } },
-  cabin: { cell: cabinDoor, approach: cabinEntrance, arrival: { map: 'farm', cell: doorstep, direction: 'down' } },
+const portals: Record<MapId, readonly Portal[]> = {
+  farm: [{ cell: door, approach: doorstep, arrival: { map: 'cabin', cell: cabinEntrance, direction: 'up' } }, westExit],
+  cabin: [{ cell: cabinDoor, approach: cabinEntrance, arrival: { map: 'farm', cell: doorstep, direction: 'down' } }],
+  road: [{ cell: [maps.road.width - 1, roadApproach[1]], approach: roadApproach,
+    arrival: { map: 'farm', cell: westExit.approach, direction: 'right' } }],
 };
 
 export function portalAt(map: MapId, cell: Cell): Portal | undefined {
-  const portal = portals[map];
-  if (sameCell(cell, portal.cell)) return portal;
+  return portals[map].find((portal) => sameCell(cell, portal.cell));
 }
 
 export const furnishings: { art: string; cell: Cell; tiles: readonly Cell[] }[] = [
@@ -110,20 +117,29 @@ export function obstacleAt(cell: Cell, damage: Damage): Obstacle | undefined {
   return object && (damage[object.id] ?? 0) < BALANCE.obstacles[object.kind].hits ? object : undefined;
 }
 
-type Rail = { cell: Cell; art: 'horizontal' | 'post' };
+type Rail = { cell: Cell; art: 'horizontal' | 'vertical' | 'corner-down' | 'corner-up' | 'end-down' | 'end-up' | 'end-left' };
 export const perimeter: Rail[] = [];
 for (const row of [-1, MAP_HEIGHT]) {
   const bank = waterStarts[row === -1 ? 0 : MAP_HEIGHT - 1];
+  perimeter.push({ cell: [-1, row], art: row === -1 ? 'corner-down' : 'corner-up' });
   for (let column = 0; column < bank; column++) {
-    perimeter.push({ cell: [column, row], art: column === 0 || column === bank - 1 ? 'post' : 'horizontal' });
+    perimeter.push({ cell: [column, row], art: column === bank - 1 ? 'end-left' : 'horizontal' });
   }
 }
+for (let row = 0; row < MAP_HEIGHT; row++) {
+  const gate = westExit.cell[1];
+  if (row !== gate) {
+    perimeter.push({ cell: [-1, row], art: row === gate - 1 ? 'end-up' : row === gate + 1 ? 'end-down' : 'vertical' });
+  }
+}
+const fenceCells = new Map(perimeter.map((rail) => [rail.cell.join(','), rail]));
 
 export function sameCell([column, row]: Cell, [otherColumn, otherRow]: Cell): boolean {
   return column === otherColumn && row === otherRow;
 }
 
-export type TerrainKind = 'grass' | 'field' | 'path' | 'dock' | 'floor' | 'decoration' | 'obstacle' | 'river' | 'outside';
+export type TerrainKind = 'grass' | 'field' | 'path' | 'dock' | 'floor' | 'decoration' | 'obstacle' | 'portal' | 'river' | 'outside';
+type MapTile = { kind: TerrainKind; ground?: Tile; flipGround?: boolean; decoration?: Tile; fence?: Rail['art'] };
 
 function pathTile([column, row]: Cell): Tile | undefined {
   if (row === doorstep[1] && column < doorstep[0]) return Tile.PathHorizontal;
@@ -142,27 +158,53 @@ function inField([column, row]: Cell): boolean {
   return column >= field.left && column <= field.right && row >= field.top && row <= field.bottom;
 }
 
-export function terrainAt(cell: Cell, damage: Damage = {}, map: MapId = 'farm'): TerrainKind {
+export function inMap([column, row]: Cell, map: MapId): boolean {
+  const { left, top, width, height } = maps[map];
+  return column >= left && column < left + width && row >= top && row < top + height;
+}
+
+export function tileAt(cell: Cell, damage: Damage = {}, map: MapId = 'farm'): MapTile {
   const [column, row] = cell;
+  const bounds = maps[map];
+  if (!inMap(cell, map)) return { kind: 'outside' };
+  const portal = portalAt(map, cell);
   if (map === 'cabin') {
-    const { width, height } = maps.cabin;
-    if (column < 0 || row < 0 || column >= width || row >= height) return 'outside';
-    if (column === 0 || row === 0 || column === width - 1 || row === height - 1 ||
-        furnishings.some((object) => object.tiles.some((tile) => sameCell(tile, cell)))) return 'obstacle';
-    return 'floor';
+    if (portal) return { kind: 'portal' };
+    const wall = column === 0 || row === 0 || column === bounds.width - 1 || row === bounds.height - 1;
+    const furniture = furnishings.some((object) => object.tiles.some((tile) => sameCell(tile, cell)));
+    return { kind: wall || furniture ? 'obstacle' : 'floor' };
+  }
+  if (map === 'road') {
+    if (portal) return { kind: 'portal', ground: Tile.PathHorizontal };
+    const verge = Math.max(0, Math.abs(row - roadApproach[1]) - 1);
+    const woods = row < 2 || row >= bounds.height - 2 || column < 3 + verge || column > roadApproach[0] - verge;
+    if (woods) return { kind: 'obstacle', ground: Tile.Woods };
+    if (row === roadApproach[1]) {
+      return column === 3 ? { kind: 'path', ground: Tile.PathEdge, flipGround: true } : { kind: 'path', ground: Tile.PathHorizontal };
+    }
+    return { kind: 'grass', ground: grassArt(cell) };
   }
 
-  if (sameCell(cell, westExit.cell)) return 'path';
-  if (perimeter.some((rail) => sameCell(cell, rail.cell))) return 'obstacle';
-  if (row < 0 || row >= MAP_HEIGHT || column < 0 || column >= MAP_WIDTH) return 'outside';
-  if (dockTile(cell) !== undefined) return 'dock';
-  if (column >= waterStarts[row]) return 'river';
-  if (column >= house[0] && column < house[0] + 5 && row >= house[1] && row < house[1] + 4) return 'obstacle';
-  if (sameCell(cell, chest) || obstacleAt(cell, damage)) return 'obstacle';
-  const prop = decorations.find((entry) => sameCell(cell, entry.cell));
-  if (prop) return prop.solid ? 'obstacle' : 'decoration';
-  if (pathTile(cell) !== undefined) return 'path';
-  return inField(cell) ? 'field' : 'grass';
+  const path = pathTile(cell);
+  if (portal) return { kind: 'portal', ground: path };
+  const fence = fenceCells.get(cell.join(','));
+  if (fence) return { kind: 'obstacle', ground: grassArt(cell), fence: fence.art };
+  const boards = dockTile(cell);
+  if (boards !== undefined) return { kind: 'dock', ground: boards };
+  const water = coastArt(cell);
+  if (water !== undefined) return { kind: 'river', ground: water };
+  // The eaves overhang the grass. Only the middle three columns are the building footprint.
+  const inHouse = column > house[0] && column < house[0] + 4 && row >= house[1] && row < house[1] + 4;
+  const blocked = inHouse || sameCell(cell, chest) || obstacleAt(cell, damage) !== undefined;
+  const prop = decorations.find((entry) => sameCell(entry.cell, cell));
+  if (blocked || prop?.solid) return { kind: 'obstacle', ground: path ?? grassArt(cell), decoration: prop?.tile };
+  if (path !== undefined) return { kind: 'path', ground: path };
+  if (inField(cell)) return { kind: 'field', ground: speckleAt(cell) < 10 ? Tile.FieldFleck : Tile.Field };
+  return { kind: prop ? 'decoration' : 'grass', ground: grassArt(cell), decoration: prop?.tile };
+}
+
+export function terrainAt(cell: Cell, damage: Damage = {}, map: MapId = 'farm'): TerrainKind {
+  return tileAt(cell, damage, map).kind;
 }
 
 export const TERRAIN = {
@@ -173,6 +215,7 @@ export const TERRAIN = {
   path: { walkable: true, tillable: false, refillsWater: false, fishable: false },
   decoration: { walkable: true, tillable: false, refillsWater: false, fishable: false },
   obstacle: { walkable: false, tillable: false, refillsWater: false, fishable: false },
+  portal: { walkable: false, tillable: false, refillsWater: false, fishable: false },
   river: { walkable: false, tillable: false, refillsWater: true, fishable: true },
   outside: { walkable: false, tillable: false, refillsWater: false, fishable: false },
 } satisfies Record<TerrainKind, { walkable: boolean; tillable: boolean; refillsWater: boolean; fishable: boolean }>;
@@ -181,18 +224,22 @@ export function isBlocked(cell: Cell, damage?: Damage, map?: MapId): boolean {
   return !TERRAIN[terrainAt(cell, damage, map)].walkable;
 }
 
-export function groundTile(column: number, row: number): Tile {
+function speckleAt([column, row]: Cell): number {
+  const hash = column * 19 + row * 31 + column * row * 11;
+  return ((hash % 29) + 29) % 29;
+}
+
+export function coastArt([column, row]: Cell): Tile | undefined {
   const edgeRow = Math.max(0, Math.min(row, MAP_HEIGHT - 1));
   const bank = waterStarts[edgeRow];
-  const hash = column * 19 + row * 31 + column * row * 11;
-  const speckle = ((hash % 29) + 29) % 29;
-  const boards = dockTile([column, row]);
-  if (boards !== undefined) return boards;
-  if (column === bank) return speckle % 3 === 0 ? Tile.BankReeds : Tile.Bank;
-  if (column > bank) return speckle % 3 === 0 ? Tile.Ripples : Tile.Water;
-  const path = pathTile([column, row]);
-  if (path !== undefined) return path;
-  if (inField([column, row])) return speckle < 10 ? Tile.FieldFleck : Tile.Field;
+  if (column < bank) return;
+  const ripple = speckleAt([column, row]) % 3 === 0;
+  if (column === bank) return ripple ? Tile.BankReeds : Tile.Bank;
+  return ripple ? Tile.Ripples : Tile.Water;
+}
+
+function grassArt(cell: Cell): Tile {
+  const speckle = speckleAt(cell);
   if (speckle < 5) return Tile.GrassTuft;
   if (speckle < 8) return Tile.GrassFlowers;
   if (speckle < 14) return Tile.GrassFleck;

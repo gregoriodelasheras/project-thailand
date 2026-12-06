@@ -3,6 +3,7 @@ import { test } from 'node:test';
 import { bedside, spawn } from '../src/map.ts';
 import { createCheckpointStore, SAVE_KEY } from '../src/checkpoint.ts';
 import { newFarm, selectHotbar, sleep, useSelected } from '../src/farm.ts';
+import { FarmClock, formatHour } from '../src/farm-time.ts';
 
 function memoryStore() {
   const data = new Map();
@@ -35,6 +36,22 @@ test('checkpoint restores the previous dawn and round-trips cultivated soil and 
   assert.deepEqual(loaded.value.farm.soil['7,9'], { watered: false });
   assert.deepEqual(loaded.value.cell, bedside.cell);
   assert.equal(loaded.value.map, 'cabin');
+});
+
+test('a day-three save keeps its progress when the new west gate replaces the old endpoint', () => {
+  const { store, data } = memoryStore();
+  const farm = { ...newFarm(), day: 3, coins: 42, damage: { 'tree@1,8': 3 }, soil: { '7,9': { watered: false } } };
+  const checkpoint = { ...spawn, farm, cell: [-1, 7] };
+  store.save(checkpoint);
+  const raw = data.get(SAVE_KEY);
+  const clock = new FarmClock();
+  clock.update(0);
+  clock.update(70_000);
+  assert.notEqual(formatHour(clock.minute), '06:00');
+  clock.reset();
+  assert.equal(formatHour(clock.minute), '06:00');
+  assert.deepEqual(store.load(), { kind: 'saved', value: { ...spawn, farm } });
+  assert.equal(data.get(SAVE_KEY), raw);
 });
 
 test('corrupt or unsupported data survives reads, and unavailable storage is recoverable', () => {

@@ -11,7 +11,8 @@ Demo de granja de Project Thailand. Cultiva nabos, recoge madera y piedra, y pes
 - El icono de menú abre la mochila y las estadísticas. Usa «Mover» y confirma el destino para intercambiar objetos. En el baúl puedes elegir cantidad mediante los botones o con izquierda y derecha, y confirmar con Espacio.
 - Equipa manualmente la regadera o la caña y toca el agua para buscar una orilla accesible. Toca el agua frente al extremo del muelle para pescar desde los tablones. Durante la pesca, toca el escenario o pulsa Y cuando pique el pez.
 - La jornada va de 06:00 a 02:00 y dura unos 14 minutos reales de juego. Los menús pausan el reloj. Atravesar la puerta lleva a la cabaña. Interactúa con la cama para dormir. Si llegas a las 02:00, la protagonista se duerme automáticamente. En ambos casos amanece junto a la cama después de confirmar las ventas.
-- El navegador guarda la partida al empezar el día 1 y al confirmar cada resumen nocturno. Al recargar vuelves al último amanecer. Al continuar, se conservan las parcelas que siguen dentro del campo cultivable. Puedes reiniciar la partida desde Estadísticas con confirmación.
+- El navegador guarda la partida al empezar el día 1 y al confirmar cada resumen nocturno. Desde Mochila o Estadísticas puedes salir al título. «Continuar partida» recupera el último amanecer a las 06:00. «Nueva partida» pide confirmación antes de reemplazar un guardado.
+- El camino oeste cruza la única abertura de la cerca y lleva a un mapa provisional hacia el pueblo. Para volver a la granja, toma la salida al este del sendero.
 
 ## Prueba manual
 

@@ -1,6 +1,6 @@
 import { BALANCE } from './balance.ts';
 import { cellKey, isMature, ITEMS, type Farm, type ItemId } from './farm.ts';
-import { chest, isBed, obstacleAt, portalAt, sameCell, terrainAt, TERRAIN, type Cell, type MapId } from './map.ts';
+import { chest, inMap, isBed, obstacleAt, portalAt, sameCell, terrainAt, TERRAIN, type Cell, type MapId } from './map.ts';
 
 export type ToolOrder = { slot: number; item: ItemId; obstacleId?: string; automatic?: boolean };
 export type WorldOrder =
@@ -17,8 +17,9 @@ function autoTool(farm: Farm, cell: Cell, item: ItemId, obstacleId?: string): Wo
 }
 
 export function resolvePoint(farm: Farm, cell: Cell, map: MapId = 'farm'): WorldOrder {
+  if (!inMap(cell, map)) return { kind: 'ignore' };
   if (portalAt(map, cell)) return { kind: 'interact', cell };
-  if (map === 'cabin') return { kind: isBed(cell) ? 'interact' : 'walk', cell };
+  if (map !== 'farm') return { kind: map === 'cabin' && isBed(cell) ? 'interact' : 'walk', cell };
   if (sameCell(cell, chest)) return { kind: 'interact', cell };
   const obstacle = obstacleAt(cell, farm.damage);
   if (obstacle) return autoTool(farm, cell, BALANCE.obstacles[obstacle.kind].tool, obstacle.id);

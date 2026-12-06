@@ -4,7 +4,7 @@ import { fieldCells, isBlocked, obstacles, spawn, terrainAt, TERRAIN, type Damag
 
 export const SAVE_KEY = 'suruyin-moon.checkpoint';
 
-export type Checkpoint = Location & { farm: Farm };
+export type Checkpoint = Location & { map: 'farm' | 'cabin'; farm: Farm };
 type StoragePort = Pick<Storage, 'getItem' | 'setItem'>;
 type LoadResult =
   | { kind: 'saved'; value: Checkpoint }

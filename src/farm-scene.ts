@@ -13,8 +13,8 @@ import {
 import type { Checkpoint } from './checkpoint';
 import { playFarmSound } from './farm-audio';
 import {
-  TILE_SIZE, MAP_HEIGHT, MAP_WIDTH, Tile, bedside, chest, decorations, door, furnishings, groundTile, house,
-  isBed, isBlocked, maps, obstacleAt, obstacles, perimeter, portalAt, sameCell, spawn, westExit,
+  TILE_SIZE, Tile, bedside, chest, coastArt, furnishings, house, inMap,
+  isBed, isBlocked, maps, obstacleAt, obstacles, portalAt, sameCell, spawn, tileAt,
   type Cell, type Location, type MapId,
 } from './map';
 import tilesUrl from './assets/tiles.png';
@@ -36,7 +36,9 @@ import logUrl from './assets/log.png';
 import smallRockUrl from './assets/small-rock.png';
 import largeRockUrl from './assets/large-rock.png';
 import horizontalFenceUrl from './assets/fence-horizontal.png';
-import fencePostUrl from './assets/fence-post.png';
+import verticalFenceUrl from './assets/fence-vertical.png';
+import fenceJointsUrl from './assets/fence-joints.png';
+import woodsUrl from './assets/road-woods.png';
 
 const frames: Record<Direction, number> = { down: 0, left: 3, right: 6, up: 9 };
 const artForSoil = (soil: Soil): Tile => {
@@ -46,12 +48,11 @@ const artForSoil = (soil: Soil): Tile => {
   return soil.watered ? Tile.WetSeeds : Tile.Seeds;
 };
 
-export type FarmMenu = 'world' | 'inventory' | 'stats' | 'shipping' | 'sleep' | 'night' | 'reset';
+export type FarmMenu = 'world' | 'inventory' | 'stats' | 'shipping' | 'sleep' | 'night' | 'exit';
 export type FarmView = {
   map: MapId; transitioning: boolean; farm: Farm; menu: FarmMenu; minute: number; activeSlot: number; announcement?: string; forcedSleep: boolean;
 };
 type Lifecycle = {
-  initial?: Checkpoint;
   ready: () => void;
   checkpoint: (value: Checkpoint) => void;
 };
@@ -59,6 +60,7 @@ type Lifecycle = {
 type NavigableOrder = Exclude<WorldOrder, { kind: 'ignore' | 'reject' }>;
 type Destination = { order: NavigableOrder; target: Cell; path: Cell[]; damage: Farm['damage'] };
 type Marker = { cell: Cell; style: 'path' | 'confirm' | 'blocked'; until?: number };
+const fenceJointFrames = { 'corner-down': 0, 'corner-up': 1, 'end-down': 2, 'end-up': 3, 'end-left': 4 };
 
 export class FarmScene extends Phaser.Scene {
   private farm = newFarm();
@@ -78,6 +80,7 @@ export class FarmScene extends Phaser.Scene {
   private obstacleSprites = new Map<string, Phaser.GameObjects.Image>();
   private renderedDamage?: Farm['damage'];
   private menu: FarmMenu = 'world';
+  private exitFrom: 'inventory' | 'stats' = 'inventory';
   private map: MapId = spawn.map;
   private cell: Cell = spawn.cell;
   private direction: Direction = spawn.direction;
@@ -125,7 +128,9 @@ export class FarmScene extends Phaser.Scene {
     this.load.image('small-rock', smallRockUrl);
     this.load.image('large-rock', largeRockUrl);
     this.load.image('fence-horizontal', horizontalFenceUrl);
-    this.load.image('fence-post', fencePostUrl);
+    this.load.image('fence-vertical', verticalFenceUrl);
+    this.load.spritesheet('fence-joints', fenceJointsUrl, { frameWidth: TILE_SIZE, frameHeight: TILE_SIZE });
+    this.load.image('woods', woodsUrl);
   }
 
   create(): void {
@@ -150,7 +155,6 @@ export class FarmScene extends Phaser.Scene {
       this.scale.off(Phaser.Scale.Events.RESIZE, this.frameWorld, this);
       document.removeEventListener('visibilitychange', onVisibility);
     });
-    this.restore(this.lifecycle.initial ?? { ...spawn, farm: this.farm });
     this.lifecycle.ready();
   }
 
@@ -175,26 +179,37 @@ export class FarmScene extends Phaser.Scene {
           .setOrigin(0).setDepth(depth));
       }
     } else {
-      this.renderFarm();
+      this.renderOutdoors();
     }
     this.frameWorld();
   }
 
-  private renderFarm(): void {
+  private renderOutdoors(): void {
     this.scenery = this.add.container().setDepth(-1);
     this.mapObjects.push(this.scenery);
-    for (let row = 0; row < MAP_HEIGHT; row += 1) {
-      for (let column = 0; column < MAP_WIDTH; column += 1) {
-        const tile = groundTile(column, row);
-        const image = this.addTile([column, row], tile);
-        this.mapObjects.push(image);
-        if (tile === Tile.Ripples) this.rippleTiles.push(image);
+    const { left, top, width, height } = maps[this.map];
+    for (let row = top; row < top + height; row++) {
+      for (let column = left; column < left + width; column++) {
+        const cell: Cell = [column, row];
+        const { ground, flipGround, decoration, fence } = tileAt(cell, this.farm.damage, this.map);
+        if (ground !== undefined) {
+          const image = this.addTile(cell, ground).setFlipX(!!flipGround);
+          this.mapObjects.push(image);
+          if (ground === Tile.Ripples) this.rippleTiles.push(image);
+        }
+        if (decoration !== undefined) {
+          this.mapObjects.push(this.addTile(cell, decoration).setDepth(this.feet(cell) - 2));
+        }
+        if (fence) {
+          const straight = fence === 'horizontal' || fence === 'vertical';
+          const texture = straight ? 'fence-' + fence : 'fence-joints';
+          const frame = straight ? undefined : fenceJointFrames[fence];
+          this.mapObjects.push(this.add.image(column * TILE_SIZE, row * TILE_SIZE, texture, frame)
+            .setOrigin(0).setDepth(Math.max(1, this.feet(cell))));
+        }
       }
     }
-
-    for (const prop of decorations) {
-      this.mapObjects.push(this.addTile(prop.cell, prop.tile).setDepth(this.feet(prop.cell) - 2));
-    }
+    if (this.map !== 'farm') return;
     this.mapObjects.push(
       this.add.image(house[0] * TILE_SIZE, house[1] * TILE_SIZE, 'house')
         .setOrigin(0).setDepth(this.feet([house[0], house[1] + 3])),
@@ -202,10 +217,6 @@ export class FarmScene extends Phaser.Scene {
         .setOrigin(0).setDepth(this.feet(chest) - 1),
     );
 
-    for (const rail of perimeter) {
-      this.mapObjects.push(this.add.image(rail.cell[0] * TILE_SIZE, rail.cell[1] * TILE_SIZE, 'fence-' + rail.art)
-        .setOrigin(0).setDepth(Math.max(1, this.feet(rail.cell))));
-    }
     for (const object of obstacles) {
       const [column] = object.cell;
       const sprite = this.add.image((column + .5) * TILE_SIZE, this.feet(object.cell) + 2, object.art)
@@ -308,6 +319,10 @@ export class FarmScene extends Phaser.Scene {
     const cell: Cell = [Math.floor(point.x / TILE_SIZE), Math.floor(point.y / TILE_SIZE)];
     if (this.followCell && sameCell(this.followCell, cell)) return;
     this.clearNavigation();
+    if (!inMap(cell, this.map)) {
+      this.refresh();
+      return;
+    }
     this.followCell = cell;
     this.requestDestination({ kind: portalAt(this.map, cell) ? 'interact' : 'walk', cell });
   }
@@ -330,7 +345,7 @@ export class FarmScene extends Phaser.Scene {
 
   private targetAt(x: number, y: number): Cell {
     const ground: Cell = [Math.floor(x / TILE_SIZE), Math.floor(y / TILE_SIZE)];
-    if (this.map === 'cabin' || sameCell(ground, door) || sameCell(ground, chest)) return ground;
+    if (this.map !== 'farm' || portalAt(this.map, ground) || sameCell(ground, chest) || !inMap(ground, this.map)) return ground;
 
     let top: { cell: Cell; depth: number } | undefined;
     for (const object of obstacles) {
@@ -402,7 +417,7 @@ export class FarmScene extends Phaser.Scene {
     if (order.kind === 'walk') {
       this.destination = undefined;
       this.targetMarker = undefined;
-      this.refresh(this.map === 'farm' && !this.followCell && sameCell(target, westExit.cell) ? 'Camino al pueblo.' : undefined);
+      this.refresh();
       return;
     }
 
@@ -441,8 +456,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private updateLight(): void {
-    const { color, alpha } = this.map === 'farm' ? farmLight(this.clock.elapsed) :
-      { color: 0xffc786, alpha: .09 };
+    const { color, alpha } = this.map === 'cabin' ? { color: 0xffc786, alpha: .09 } : farmLight(this.clock.elapsed);
     this.shade.setFillStyle(color, alpha);
   }
 
@@ -494,21 +508,29 @@ export class FarmScene extends Phaser.Scene {
     }
   }
 
-  requestReset(): void {
-    if (this.menu === 'stats') this.openMenu('reset');
+  requestExit(): void {
+    if (this.menu !== 'inventory' && this.menu !== 'stats') return;
+    this.exitFrom = this.menu;
+    this.openMenu('exit');
   }
 
-  reset(): void {
-    if (this.menu !== 'reset') return;
-    this.restore({ ...spawn, farm: newFarm() });
-    this.saveCheckpoint();
+  endSession(): boolean {
+    if (this.menu !== 'exit') return false;
+    this.started = false;
+    this.clock.pause();
+    this.controls.clear();
+    this.clearNavigation();
+    this.clearLine();
+    return true;
   }
 
   saveCheckpoint(): void {
-    this.lifecycle.checkpoint({ farm: this.farm, map: this.map, cell: this.cell, direction: this.direction });
+    if (this.map !== 'road') {
+      this.lifecycle.checkpoint({ farm: this.farm, map: this.map, cell: this.cell, direction: this.direction });
+    }
   }
 
-  private restore(checkpoint: Checkpoint): void {
+  beginSession(checkpoint: Checkpoint = { ...spawn, farm: newFarm() }): void {
     this.clock.reset();
     this.night = undefined;
     this.farm = checkpoint.farm;
@@ -576,7 +598,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   closeMenu(): void {
-    if (this.menu === 'reset') this.openMenu('stats');
+    if (this.menu === 'exit') this.openMenu(this.exitFrom);
     else if (this.menu !== 'world' && this.menu !== 'night') this.openMenu('world');
   }
 
@@ -658,6 +680,7 @@ export class FarmScene extends Phaser.Scene {
   }
 
   private addTile([column, row]: Cell, tile: Tile): Phaser.GameObjects.Image {
+    if (tile === Tile.Woods) return this.add.image(column * TILE_SIZE, row * TILE_SIZE, 'woods').setOrigin(0);
     const layout = tile >= Tile.Field;
     return this.add.image(column * TILE_SIZE, row * TILE_SIZE, layout ? 'layout' : 'tiles',
       layout ? tile - Tile.Field : tile).setOrigin(0);
@@ -667,31 +690,23 @@ export class FarmScene extends Phaser.Scene {
     const { width, height } = this.scale.gameSize;
     this.shade.setDisplaySize(width, height);
     const map = maps[this.map];
-    this.cameras.main.centerOn(map.width * TILE_SIZE / 2, map.height * TILE_SIZE / 2);
-    this.cameras.main.setBackgroundColor(this.map === 'cabin' ? '#242c2c' : '#81a758');
+    this.cameras.main.centerOn((map.left + map.width / 2) * TILE_SIZE, (map.top + map.height / 2) * TILE_SIZE);
+    this.cameras.main.setBackgroundColor(this.map === 'cabin' ? '#242c2c' : '#263d33');
     if (this.map === 'cabin' || !this.scenery) return;
 
-    const columns = Math.max(0, Math.ceil((width / TILE_SIZE - MAP_WIDTH) / 2));
-    const rows = Math.max(0, Math.ceil((height / TILE_SIZE - MAP_HEIGHT) / 2));
+    const columns = Math.max(0, Math.ceil((width / TILE_SIZE - map.width) / 2));
+    const rows = Math.max(0, Math.ceil((height / TILE_SIZE - map.height) / 2));
     if (columns === this.sceneryColumns && rows === this.sceneryRows) return;
 
     this.sceneryColumns = columns;
     this.sceneryRows = rows;
     this.scenery.removeAll(true);
-    for (let row = -rows; row < MAP_HEIGHT + rows; row += 1) {
-      for (let column = -columns; column < MAP_WIDTH + columns; column += 1) {
-        if (column >= 0 && column < MAP_WIDTH && row >= 0 && row < MAP_HEIGHT) continue;
-        const tile = groundTile(column, row);
-        this.scenery.add(this.addTile([column, row], tile));
-      }
-    }
-
-    for (let column = -2; column >= -columns; column -= 3) {
-      for (let row = Math.abs(column) % 4; row < MAP_HEIGHT; row += 5) {
-        const kind = (row - column) % 2 === 0 ? 'pine' : 'oak';
-        const tree = this.add.image((column + 0.5) * TILE_SIZE, this.feet([column, row]) + 2, kind)
-          .setOrigin(0.5, 1);
-        this.scenery.add(tree);
+    for (let row = map.top - rows; row < map.top + map.height + rows; row++) {
+      for (let column = map.left - columns; column < map.left + map.width + columns; column++) {
+        const cell: Cell = [column, row];
+        if (inMap(cell, this.map)) continue;
+        const water = this.map === 'farm' ? coastArt(cell) : undefined;
+        this.scenery.add(this.addTile(cell, water ?? Tile.Woods));
       }
     }
   }
@@ -746,7 +761,6 @@ export class FarmScene extends Phaser.Scene {
     const portal = portalAt(this.map, cell);
     if (portal && sameCell(this.cell, portal.approach)) this.enterPortal(portal.arrival);
     else if (this.map === 'cabin' && isBed(cell)) this.openMenu('sleep');
-    else if (this.atWestExit()) this.refresh('Camino al pueblo.');
     else if (this.map === 'farm' && sameCell(cell, chest)) this.openMenu('shipping');
     else {
       const result = harvest(this.farm, cell, this.map);
@@ -841,15 +855,10 @@ export class FarmScene extends Phaser.Scene {
     this.renderedSoil = this.farm.soil;
   }
 
-  private atWestExit(): boolean {
-    return this.map === 'farm' && this.direction === westExit.direction && sameCell(this.cell, westExit.cell);
-  }
-
   private renderObstacles(): void {
     if (this.map !== 'farm' || this.renderedDamage === this.farm.damage) return;
     for (const object of obstacles) {
-      const damage = this.farm.damage[object.id] ?? 0;
-      this.obstacleSprites.get(object.id)?.setVisible(damage < BALANCE.obstacles[object.kind].hits);
+      this.obstacleSprites.get(object.id)?.setVisible(obstacleAt(object.cell, this.farm.damage) === object);
     }
     this.renderedDamage = this.farm.damage;
   }

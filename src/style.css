@@ -105,10 +105,14 @@ button:focus-visible, [tabindex]:focus-visible {
 }
 
 .welcome-title {
-  width: min(82vw, 456px, calc((100dvh - 110px) * 1.875));
+  width: min(82vw, 456px, calc((100dvh - var(--safe-top) - var(--safe-bottom) - 120px) * 1.875));
   margin: 0;
   color: #492b3e;
   text-align: center;
+}
+
+.welcome:has(#continue-game:not([hidden])) .welcome-title {
+  width: min(82vw, 456px, calc((100dvh - var(--safe-top) - var(--safe-bottom) - 188px) * 1.875));
 }
 
 .welcome-title img {
@@ -117,6 +121,20 @@ button:focus-visible, [tabindex]:focus-visible {
   height: auto;
   image-rendering: pixelated;
 }
+
+.welcome-actions {
+  display: grid;
+  gap: 12px;
+}
+
+.new-game-dialog {
+  max-width: min(88vw, 26rem);
+  color: inherit;
+}
+
+.new-game-dialog::backdrop { background: #182822b3; }
+
+.new-game-dialog h2 { margin: 0; }
 
 .welcome-button {
   min-width: 148px;

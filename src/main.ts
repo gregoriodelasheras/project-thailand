@@ -13,15 +13,18 @@ import { maps, TILE_SIZE, type MapId } from './map';
 
 type LockableOrientation = ScreenOrientation & { lock?: (orientation: 'landscape') => Promise<void> };
 
-const FARM_PIXEL_WIDTH = (maps.farm.width + maps.farm.margin) * TILE_SIZE;
-const FARM_PIXEL_HEIGHT = (maps.farm.height + maps.farm.margin) * TILE_SIZE;
+const FARM_PIXEL_WIDTH = maps.farm.width * TILE_SIZE;
+const FARM_PIXEL_HEIGHT = maps.farm.height * TILE_SIZE;
 
 const shell = document.querySelector<HTMLElement>('#game-shell')!;
 const stage = document.querySelector<HTMLDivElement>('#game-stage')!;
 const gameParent = document.querySelector<HTMLDivElement>('#game')!;
 const gameInterface = document.querySelector<HTMLDivElement>('#game-interface')!;
 const launch = document.querySelector<HTMLDivElement>('#launch')!;
-const start = document.querySelector<HTMLButtonElement>('#start')!;
+const continueGame = document.querySelector<HTMLButtonElement>('#continue-game')!;
+const newGame = document.querySelector<HTMLButtonElement>('#new-game')!;
+const newGameDialog = document.querySelector<HTMLDialogElement>('#new-game-dialog')!;
+const confirmNewGame = document.querySelector<HTMLButtonElement>('#confirm-new-game')!;
 const dialog = document.querySelector<HTMLDivElement>('#farm-dialog')!;
 const inventoryToggle = document.querySelector<HTMLButtonElement>('#inventory-toggle')!;
 const launchStatus = document.querySelector<HTMLElement>('#launch-status')!;
@@ -37,7 +40,6 @@ const waterValue = document.querySelector<HTMLElement>('#water-value')!;
 const saveStatus = document.querySelector<HTMLElement>('#save-status')!;
 const quickAccess = document.querySelector<HTMLElement>('#quick-access')!;
 const checkpointStore = createCheckpointStore(() => window.localStorage);
-const loaded = checkpointStore.load();
 let renderedFarm: Farm | undefined;
 let activeMap: MapId = 'farm';
 let renderedMinute: number | undefined;
@@ -59,8 +61,8 @@ const menus = createFarmMenus(dialog, {
   wakeUp: () => scene?.wakeUp(),
   select: (index) => scene?.selectInventory(index),
   move: (from, to) => scene?.moveInventory(from, to),
-  requestReset: () => scene?.requestReset(),
-  reset: () => scene?.reset(),
+  requestExit: () => scene?.requestExit(),
+  exit: exitToTitle,
   sleep: () => scene?.confirmSleep(),
 });
 const controls = new Controls(
@@ -77,12 +79,14 @@ function worldPoint(client: { x: number; y: number }) {
   if (!game || !scene) return;
   const canvas = game.canvas;
   const bounds = canvas.getBoundingClientRect();
-  if (!canvas.clientWidth || !canvas.clientHeight) return;
+  const style = getComputedStyle(canvas);
+  const size = { width: parseFloat(style.width), height: parseFloat(style.height) };
+  if (!size.width || !size.height) return;
   const transform = getComputedStyle(stage).transform;
   const axes = transform === 'none' ? new DOMMatrixReadOnly() : new DOMMatrixReadOnly(transform);
   const screen = canvasPoint(client,
     { x: bounds.left + bounds.width / 2, y: bounds.top + bounds.height / 2 },
-    { width: canvas.clientWidth, height: canvas.clientHeight }, game.scale.gameSize, axes);
+    size, game.scale.gameSize, axes);
   return scene.cameras.main.getWorldPoint(screen.x, screen.y);
 }
 
@@ -96,7 +100,7 @@ const cancelPointer = bindWorldPointer(gameParent, {
   cancel: () => scene?.cancelNavigation(),
 });
 
-let startRequested = false;
+let startRequest: { checkpoint?: Checkpoint; prepared: boolean } | undefined;
 let sceneReady = false;
 let loadFailed = false;
 let lockedOrientation = false;
@@ -117,11 +121,14 @@ function updateView({ map, transitioning, farm, menu, minute, activeSlot, announ
     cancelPointer();
     resizeGame();
   }
-  if (transitioning) gameParent.setAttribute('aria-busy', 'true');
+  if (transitioning) {
+    if (!gameParent.hasAttribute('aria-busy')) cancelPointer();
+    gameParent.setAttribute('aria-busy', 'true');
+  }
   else gameParent.removeAttribute('aria-busy');
   if (stage.dataset.map !== map) {
     stage.dataset.map = map;
-    gameParent.setAttribute('aria-label', map === 'farm' ? 'Mapa de la granja' : 'Interior de la cabaña');
+    gameParent.setAttribute('aria-label', maps[map].label);
   }
   if (minute !== renderedMinute) {
     clock.textContent = formatHour(minute);
@@ -185,8 +192,8 @@ function resizeGame(): void {
   viewportHeight = height;
 
   const map = maps[activeMap];
-  const zoom = Math.min(width / ((map.width + map.margin) * TILE_SIZE),
-    height / ((map.height + map.margin) * TILE_SIZE));
+  const padding = activeMap === 'cabin' ? 2 : 0;
+  const zoom = Math.min(width / ((map.width + padding) * TILE_SIZE), height / ((map.height + padding) * TILE_SIZE));
   const canvasWidth = Math.ceil(width / zoom / 2) * 2;
   const canvasHeight = Math.ceil(height / zoom / 2) * 2;
   gameParent.style.setProperty('--canvas-width', canvasWidth * zoom + 'px');
@@ -197,22 +204,31 @@ function resizeGame(): void {
 }
 
 function showGameWhenReady(): void {
-  if (!startRequested || !sceneReady || !game) return;
+  const request = startRequest;
+  if (!request || request.prepared || !sceneReady || !game || !scene) return;
 
+  request.prepared = true;
+  scene.beginSession(request.checkpoint);
+  showAfterRender(game, request);
+}
+
+function showAfterRender(instance: Phaser.Game, request: NonNullable<typeof startRequest>): void {
   resizeGame();
-  game.events.once('postrender', () => {
+  instance.events.once('postrender', () => {
+    if (startRequest !== request) return;
     // Wait for a frame at the new canvas size if fullscreen changed the layout.
     if (gameParent.clientWidth !== viewportWidth || gameParent.clientHeight !== viewportHeight) {
-      showGameWhenReady();
+      showAfterRender(instance, request);
       return;
     }
+    startRequest = undefined;
     stage.toggleAttribute('data-playing', true);
     stage.inert = false;
     launch.hidden = true;
     launch.removeAttribute('aria-busy');
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#182822');
     refreshDialogs();
-    if (loaded.kind !== 'saved') scene?.saveCheckpoint();
+    if (!request.checkpoint) scene?.saveCheckpoint();
     scene?.startClock();
     gameParent.focus({ preventScroll: true });
   });
@@ -238,17 +254,69 @@ async function enterFullscreen(): Promise<void> {
   }
 }
 
-start.addEventListener('click', () => {
+function updateTitle(): void {
+  const saved = checkpointStore.load().kind === 'saved';
+  continueGame.hidden = !saved;
+  continueGame.disabled = !saved || !!startRequest;
+  newGame.disabled = !!startRequest;
+}
+
+function startSession(checkpoint?: Checkpoint): void {
+  if (startRequest || launch.hidden) return;
+  startRequest = { checkpoint, prepared: false };
   if (mobile.matches) void enterFullscreen();
   enableFarmAudio();
-  startRequested = true;
-  start.disabled = true;
+  updateTitle();
   window.clearTimeout(launchStatusTimer);
   launchStatus.hidden = true;
   launch.setAttribute('aria-busy', 'true');
   if (loadFailed) void bootGame();
   else showGameWhenReady();
+}
+
+function exitToTitle(): void {
+  if (!scene?.endSession()) return;
+  cancelPointer();
+  stage.removeAttribute('data-playing');
+  stage.inert = true;
+  dialog.hidden = true;
+  inventoryToggle.setAttribute('aria-expanded', 'false');
+  refreshDialogs();
+  window.clearTimeout(feedbackTimer);
+  window.clearTimeout(saveStatusTimer);
+  feedback.className = saveStatus.className = 'sr-only';
+  feedback.textContent = saveStatus.textContent = '';
+  launch.hidden = false;
+  document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#73b9eb');
+  updateTitle();
+  (continueGame.hidden ? newGame : continueGame).focus({ preventScroll: true });
+  if (lockedOrientation) {
+    orientation?.unlock();
+    lockedOrientation = false;
+  }
+  if (document.fullscreenElement === shell) void document.exitFullscreen().catch(() => {});
+}
+
+continueGame.addEventListener('click', () => {
+  const loaded = checkpointStore.load();
+  if (loaded.kind === 'saved') startSession(loaded.value);
+  else {
+    updateTitle();
+    newGame.focus({ preventScroll: true });
+  }
 });
+
+newGame.addEventListener('click', () => {
+  if (checkpointStore.load().kind === 'saved') newGameDialog.showModal();
+  else startSession();
+});
+
+confirmNewGame.addEventListener('click', () => {
+  newGameDialog.close();
+  startSession();
+});
+
+window.addEventListener('storage', () => { if (!launch.hidden) updateTitle(); });
 
 inventoryToggle.addEventListener('click', () => scene?.toggleInventory());
 
@@ -292,9 +360,8 @@ gameParent.addEventListener('wheel', (event) => {
 }, { passive: false });
 
 refreshDialogs();
-if (loaded.kind === 'saved') start.textContent = 'Continuar';
 stage.hidden = false;
-start.disabled = false;
+updateTitle();
 const gameResize = new ResizeObserver(resizeGame);
 gameResize.observe(gameParent);
 gameResize.observe(quickAccess);
@@ -305,7 +372,6 @@ async function bootGame(): Promise<void> {
   try {
     const [{ default: Phaser }, { FarmScene }] = await Promise.all([import('phaser'), import('./farm-scene')]);
     scene = new FarmScene(controls, updateView, {
-      initial: loaded.kind === 'saved' ? loaded.value : undefined,
       ready: () => {
         sceneReady = true;
         showGameWhenReady();
@@ -332,11 +398,11 @@ async function bootGame(): Promise<void> {
   } catch (error) {
     console.error('Suruyin Moon could not load.', error);
     loadFailed = true;
+    startRequest = undefined;
     launchStatus.textContent = 'No se pudo iniciar la granja.';
     launchStatus.hidden = false;
     launchStatusTimer = window.setTimeout(() => { launchStatus.hidden = true; }, 5000);
-    start.textContent = 'Reintentar';
-    start.disabled = false;
+    updateTitle();
     launch.removeAttribute('aria-busy');
   }
 }
