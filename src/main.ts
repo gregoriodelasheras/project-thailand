@@ -1,14 +1,13 @@
 import type Phaser from 'phaser';
-import { calendarDate, formatHour } from './farm-time';
+import { formatDate, formatHour } from './farm-time';
 import { bindWorldPointer } from './world-pointer';
 import { canvasPoint } from './pointer-coordinates';
-import { bindQuickScroll, revealSlot } from './quick-scroll';
+import { createQuickAccess } from './quick-access';
 import { Controls } from './controls';
 import { ITEMS, MAX_ENERGY, type Farm } from './farm';
 import { createCheckpointStore, type Checkpoint } from './checkpoint';
 import { enableFarmAudio } from './farm-audio';
 import { createFarmMenus } from './farm-menus';
-import { createSlotList } from './inventory-slot';
 import type { FarmScene, FarmView } from './farm-scene';
 import { maps, TILE_SIZE, type MapId } from './map';
 
@@ -26,8 +25,7 @@ const start = document.querySelector<HTMLButtonElement>('#start')!;
 const dialog = document.querySelector<HTMLDivElement>('#farm-dialog')!;
 const inventoryToggle = document.querySelector<HTMLButtonElement>('#inventory-toggle')!;
 const launchStatus = document.querySelector<HTMLElement>('#launch-status')!;
-const season = document.querySelector<HTMLElement>('#farm-season')!;
-const calendar = document.querySelector<HTMLElement>('#farm-calendar')!;
+const date = document.querySelector<HTMLElement>('#farm-date')!;
 const clock = document.querySelector<HTMLElement>('#farm-clock')!;
 const coins = document.querySelector<HTMLElement>('#coins')!;
 const feedback = document.querySelector<HTMLElement>('#feedback')!;
@@ -37,7 +35,7 @@ const waterResource = document.querySelector<HTMLElement>('#water-resource')!;
 const water = document.querySelector<HTMLMeterElement>('#water')!;
 const waterValue = document.querySelector<HTMLElement>('#water-value')!;
 const saveStatus = document.querySelector<HTMLElement>('#save-status')!;
-const hotbarGrid = document.querySelector<HTMLElement>('#hotbar-slots')!;
+const quickAccess = document.querySelector<HTMLElement>('#quick-access')!;
 const checkpointStore = createCheckpointStore(() => window.localStorage);
 const loaded = checkpointStore.load();
 let renderedFarm: Farm | undefined;
@@ -45,6 +43,8 @@ let activeMap: MapId = 'farm';
 let renderedMinute: number | undefined;
 let renderedActiveSlot: number | undefined;
 let feedbackTimer: number | undefined;
+let saveStatusTimer: number | undefined;
+let launchStatusTimer: number | undefined;
 
 const mobile = window.matchMedia('(pointer: coarse) and (hover: none)');
 const portrait = window.matchMedia('(orientation: portrait)');
@@ -69,10 +69,9 @@ const controls = new Controls(
   menus.navigate,
   (index) => !!scene?.selectInventory(index),
 );
-const hotbar = createSlotList(hotbarGrid, (index) => {
+const hotbar = createQuickAccess(quickAccess, stage, (index) => {
   if (scene?.selectInventory(index)) gameParent.focus({ preventScroll: true });
-}, true);
-bindQuickScroll(hotbarGrid, stage);
+});
 
 function worldPoint(client: { x: number; y: number }) {
   if (!game || !scene) return;
@@ -130,11 +129,7 @@ function updateView({ map, transitioning, farm, menu, minute, activeSlot, announ
     renderedMinute = minute;
   }
   if (farm !== renderedFarm) {
-    if (farm.day !== renderedFarm?.day) {
-      const date = calendarDate(farm.day);
-      season.textContent = date.season;
-      calendar.textContent = 'Día ' + date.day + ' · Año ' + date.year;
-    }
+    if (farm.day !== renderedFarm?.day) date.textContent = formatDate(farm.day);
     coins.textContent = String(farm.coins);
     energy.max = MAX_ENERGY;
     energy.value = farm.energy;
@@ -148,11 +143,7 @@ function updateView({ map, transitioning, farm, menu, minute, activeSlot, announ
       water.value = slot.water;
       waterValue.textContent = slot.water + '/' + water.max;
     }
-    hotbar.resize(farm.inventory.length);
-    hotbar.slots.forEach(({ render }, index) => render(farm.inventory[index], index === activeSlot));
-    if (activeSlot !== renderedActiveSlot || farm.inventory.length !== renderedFarm?.inventory.length) {
-      revealSlot(hotbarGrid, hotbar.slots[activeSlot]?.button);
-    }
+    hotbar.update(farm.inventory, activeSlot);
     renderedActiveSlot = activeSlot;
   }
   renderedFarm = farm;
@@ -171,20 +162,20 @@ function updateView({ map, transitioning, farm, menu, minute, activeSlot, announ
   if (wasOpen && menu === 'world') gameParent.focus({ preventScroll: true });
 }
 
-function showSaveStatus(message: string): void {
-  saveStatus.hidden = message.length === 0;
-  saveStatus.textContent = message;
-}
-
 function saveCheckpoint(value: Checkpoint): void {
+  window.clearTimeout(saveStatusTimer);
   if (checkpointStore.save(value)) {
-    showSaveStatus('');
+    saveStatus.className = 'sr-only';
+    saveStatus.textContent = '';
   } else {
-    showSaveStatus('El navegador no pudo guardar este amanecer.');
+    saveStatus.textContent = 'El navegador no pudo guardar la partida.';
+    saveStatus.className = 'action-feedback';
+    saveStatusTimer = window.setTimeout(() => { saveStatus.className = 'sr-only'; }, 5000);
   }
 }
 
 function resizeGame(): void {
+  hotbar.fit();
   const width = gameParent.clientWidth;
   const height = gameParent.clientHeight;
   if (width === 0 || height === 0) return;
@@ -221,8 +212,7 @@ function showGameWhenReady(): void {
     launch.removeAttribute('aria-busy');
     document.querySelector('meta[name="theme-color"]')?.setAttribute('content', '#182822');
     refreshDialogs();
-    revealSlot(hotbarGrid, hotbar.slots[renderedActiveSlot ?? 0]?.button);
-    if (loaded.kind === 'new') scene?.saveCheckpoint();
+    if (loaded.kind !== 'saved') scene?.saveCheckpoint();
     scene?.startClock();
     gameParent.focus({ preventScroll: true });
   });
@@ -253,6 +243,7 @@ start.addEventListener('click', () => {
   enableFarmAudio();
   startRequested = true;
   start.disabled = true;
+  window.clearTimeout(launchStatusTimer);
   launchStatus.hidden = true;
   launch.setAttribute('aria-busy', 'true');
   if (loadFailed) void bootGame();
@@ -302,14 +293,11 @@ gameParent.addEventListener('wheel', (event) => {
 
 refreshDialogs();
 if (loaded.kind === 'saved') start.textContent = 'Continuar';
-if (loaded.kind === 'invalid') showSaveStatus('Guardado ilegible. Empezaste una partida nueva.');
-if (loaded.kind === 'unavailable') showSaveStatus('El guardado local no está disponible.');
 stage.hidden = false;
 start.disabled = false;
-new ResizeObserver(() => {
-  resizeGame();
-  revealSlot(hotbarGrid, hotbar.slots[renderedActiveSlot ?? 0]?.button);
-}).observe(gameParent);
+const gameResize = new ResizeObserver(resizeGame);
+gameResize.observe(gameParent);
+gameResize.observe(quickAccess);
 resizeGame();
 
 async function bootGame(): Promise<void> {
@@ -346,6 +334,7 @@ async function bootGame(): Promise<void> {
     loadFailed = true;
     launchStatus.textContent = 'No se pudo iniciar la granja.';
     launchStatus.hidden = false;
+    launchStatusTimer = window.setTimeout(() => { launchStatus.hidden = true; }, 5000);
     start.textContent = 'Reintentar';
     start.disabled = false;
     launch.removeAttribute('aria-busy');
