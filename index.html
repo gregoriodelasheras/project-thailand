@@ -7,8 +7,8 @@
     <meta name="description" content="Suruyin Moon, una demo de granja en pixel art. Cultiva, recolecta materiales y pesca junto al río." />
     <link rel="icon" type="image/png" href="/project-thailand/assets/turnip-CjE3Gv1e.png" />
     <title>Suruyin Moon</title>
-    <script type="module" crossorigin src="/project-thailand/assets/index-mK8c1B2_.js"></script>
-    <link rel="stylesheet" crossorigin href="/project-thailand/assets/index-ClBeFky8.css">
+    <script type="module" crossorigin src="/project-thailand/assets/index-DHVkYV2v.js"></script>
+    <link rel="stylesheet" crossorigin href="/project-thailand/assets/index-BXSQ4_8t.css">
   </head>
   <body>
     <main id="game-shell" class="game-shell">
@@ -23,30 +23,29 @@
       <div id="game-stage" class="game-stage" hidden inert>
         <div id="game" class="game" tabindex="0" aria-label="Mapa de la granja" aria-describedby="game-goal"></div>
         <div id="game-interface" class="game-interface">
-          <aside class="left-rail" aria-label="Estado y herramientas">
-            <header class="hud">
-              <div class="stats" role="group" aria-label="Estado de la partida">
-                <div id="farm-date">
-                  <p id="farm-season">Primavera</p>
-                  <p id="farm-calendar">Día 1 · Año 1</p>
-                </div>
-                <p class="farm-totals">
-                  <time id="farm-clock">06:00</time>
-                  <span class="coin-balance"><span aria-hidden="true" class="coin-icon"></span><strong id="coins">0</strong><span class="sr-only"> monedas</span></span>
-                </p>
-              </div>
-              <div class="resource-bars" role="group" aria-label="Recursos">
-                <label class="resource"><span>Energía <strong id="energy-value"></strong></span>
-                  <meter id="energy" min="0" aria-label="Energía"></meter>
-                </label>
-                <label id="water-resource" class="resource water" hidden><span>Agua <strong id="water-value"></strong></span>
-                  <meter id="water" min="0" aria-label="Agua"></meter>
-                </label>
-              </div>
-              <p id="save-status" class="save-status" role="status" hidden></p>
-            </header>
-            <div id="hotbar-slots" class="hotbar-slots" role="group" aria-label="Barra rápida"></div>
+          <aside id="quick-access" class="quick-access" aria-label="Barra rápida" tabindex="0">
+            <span class="page-hint page-hint-prev" aria-hidden="true"></span>
+            <div id="hotbar-slots" class="hotbar-slots"></div>
+            <span class="page-hint page-hint-next" aria-hidden="true"></span>
           </aside>
+
+          <header class="hud">
+            <div class="stats" role="group" aria-label="Estado de la partida">
+              <p id="farm-date">Primavera · Día 1 · Año 1</p>
+              <p class="farm-totals">
+                <time id="farm-clock">06:00</time>
+                <span class="coin-balance"><span aria-hidden="true" class="coin-icon"></span><strong id="coins">0</strong><span class="sr-only"> monedas</span></span>
+              </p>
+            </div>
+            <div class="resource-bars" role="group" aria-label="Recursos">
+              <label class="resource"><span>Energía <strong id="energy-value"></strong></span>
+                <meter id="energy" min="0" aria-label="Energía"></meter>
+              </label>
+              <label id="water-resource" class="resource water" hidden><span>Agua <strong id="water-value"></strong></span>
+                <meter id="water" min="0" aria-label="Agua"></meter>
+              </label>
+            </div>
+          </header>
 
           <button id="inventory-toggle" class="menu-toggle" type="button" aria-label="Abrir menú"
             aria-controls="farm-dialog" aria-expanded="false">
@@ -55,7 +54,10 @@
 
           <p id="game-goal" class="sr-only">Toca el mapa para caminar o interactuar. Usa la barra rápida para elegir una herramienta.</p>
         </div>
-        <p id="feedback" class="sr-only" role="status"></p>
+        <div class="game-notices">
+          <p id="feedback" class="sr-only" role="status"></p>
+          <p id="save-status" class="sr-only" role="status"></p>
+        </div>
 
         <div id="farm-dialog" class="game-dialog" role="dialog" aria-modal="true" aria-labelledby="menu-title" tabindex="-1" hidden>
           <div class="dialog-panel">
